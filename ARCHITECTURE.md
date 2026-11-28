@@ -9,11 +9,12 @@
 
 | 文件 | 体量 | 内容 |
 |---|---:|---|
-| `gammaray-py/src/deltaxutils/gamma_formats.py` | ~112 KB | `CCommonFileHead`、`.tex`、`.r`/filelist、`.eqp`、`.gui`、`.eft`、`.mtr`、全部底层 CLI |
-| `gammaray-py/src/deltaxutils/gamma_models.py` | ~44 KB | `.ams`/`.ans`/`.anf` 解析、GLB 写出、模型 CLI |
+| `gammaray-py/src/deltaxutils/gamma_formats.py` | 169 行 | 兼容 shim（旧名字 + 旧 CLI） |
+| `gammaray-py/src/deltaxutils/gamma_models.py` | 59 行 | 兼容 shim |
+| `gammaray-py/src/deltaxutils/classes/` | 15 个模块 | `common`/`imaging`/`tex`/`package`/`eqp`/`gui`/`eft`/`mtr` + `models/{ams,ans,anf,glb}` |
 | `gammaray-py/src/deltaxutils/rpack.py` | 小 | 目录 → `.r` + `filelist`(200 KiB 分组/分片) |
 | `gammaray-py/src/deltaxutils/texbuild.py` | 小 | PNG → raw BGRA `.tex` |
-| `gammaray-py/src/deltaxutils/skin_sheet.py` | ~12 KB | GLB 软件光栅化、皮肤缩略图/皮肤页 |
+| `gammaray-py/src/gammaray/skin_sheet.py` | ~12 KB | GLB 软件光栅化、皮肤缩略图/皮肤页 |
 | `gammaray-py/src/gammaray/` | 前端 | `unpack` / `convert` / `prepare` / `pack` / `info` |
 
 ### 已能做的事
@@ -25,7 +26,7 @@
 贴图      tex-info / tex-unpack / tex-batch / tex-pack
 模型      ams2glb(蒙皮 + 动画 + 贴图 + mtr 材质)
 骨架/动画  anf-info / anf-table / ans 绑定
-UI        gui-info / gui-render / gui-batch
+UI        gui-info / gui-render / gui-batch / gui-json（gamma2godot JSON）
 特效      eft-info / eft-tex / eft-preview
 材质      mtr-info
 皮肤      eqp / skins / skin_sheet
@@ -42,10 +43,13 @@ UI        gui-info / gui-render / gui-batch
 3. **回打包器已补第一版**:
    `gammaray pack` / `rpack.py` 能按目录生成 `.r` + filelist,
    做 200 KiB 分组/分片;仍不生成服务器 `.z`、不重签 APK。
-4. **文档漂移**:
+4. **格式代码已拆模块**:
+   `deltaxutils/classes/` 按格式拆开,`gamma_formats.py` / `gamma_models.py`
+   只保留兼容 re-export;详见 `gammaray-py/docs/ARCHITECTURE.md`。
+5. **文档漂移**:
    `FORMAT-NOTES.md` 原先与 `docs/` 脱节,数字/命令已旧;现改为迁移指针,
    `.tex`、`.r/filelist`、公共头三份正式文档已补到 `docs/formats/`。
-5. **路径约定散落**:
+6. **路径约定散落**:
    `--tex-root`、`--ani-root`、`--config`、`--mtr-root` 的默认推导各写各的。
 
 ## 2. “解包 → 转换 → 打包”的真实链路
@@ -122,12 +126,13 @@ out/converted/
    `gammaray-py/src/deltaxutils/` 收纳原 `gamma_formats.py` / `gamma_models.py`
    与 `rpack.py` / `texbuild.py` / 皮肤工具;`gammaray/legacy.py` 直接导入 `deltaxutils`,
    前端提供 `unpack` / `convert` / `prepare` / `pack` / `info` 工作流。
-3. **逐步拆 DeltaXUtils 模块**:
-   已拆出 `rpack.py`(目录封包/filelist)与 `texbuild.py`(PNG→.tex);
-   `common/package/tex` 与 `ams/ans/anf/glb` 仍在大文件里,后续再拆。
+3. **拆 DeltaXUtils 模块**（已完成第一批）:
+   `classes/common.py`、`package.py`、`tex.py`、`eqp.py`、`gui.py`、
+   `eft.py`、`mtr.py`、`models/{ams,ans,anf,glb}.py` 已拆出；
+   构建侧 `rpack.py` / `texbuild.py` 与 `pkg_*` / `gmz` 仍在顶层，后续再搬。
 4. **旧 CLI 兼容**:
-   `gamma_formats.py` / `gamma_models.py` 保留全部旧命令,互不转调;
-   GammaRay 只组合参数,底层行为仍可直接用旧命令复现。
+   `gamma_formats.py` / `gamma_models.py` 保留全部旧命令和旧名字，
+   内部转调 `classes`;GammaRay 直接使用新的解析函数。
 5. **测试/校验**:
    - `fl-verify` 636/636;
    - `.eft` 754/754 prop、`.mtr` 12/12;
@@ -144,7 +149,8 @@ out/converted/
 - `FORMAT-NOTES.md`:改为“已迁移”指针(内容进入 docs/formats);
 - `gammaray-py`:已实现 `unpack`(目录/APK/`-c`)、`convert`、`prepare`、
   `pack`(目录+filelist)、`pack-records`、`info`;
-- 后端已迁入 `src/deltaxutils/`,新增 `rpack.py` / `texbuild.py`。
+- 后端已迁入 `src/deltaxutils/`;261128 完成 `classes/` 拆分，
+  `gamma_formats.py` / `gamma_models.py` 变成兼容 shim。
 
 > 不应把“所有格式都搬完”作为第一版目标;
 > 第一版的价值是**一个入口 + 一条可重复的转换管线**。

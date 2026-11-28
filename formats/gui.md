@@ -246,7 +246,7 @@ state 总数 10658;可见绘制 8434,另 35 个纯色块;1445 个 UV 越界循�
 用导出的 GLB 软件光栅化渲染正面缩略图,再拼成卡片。
 
 ```powershell
-uv run --with numpy --with pillow python skin_sheet.py ^
+uv run --with numpy --with pillow python src\gammaray\skin_sheet.py ^
     <male.eqp> <skin_all2(GLB目录)> <输出目录> ^
     [--page <已渲染的皮肤页 png>] [--page-rect x,y,w,h]
 ```
@@ -264,3 +264,26 @@ uv run --with numpy --with pillow python skin_sheet.py ^
 
 这四项不影响"看清界面长什么样",但要做到像素级还原还需要继续读
 `CGWnd::DrawRect` / `CGImageList::DrawTo` / `CImageGroup::AddImage`。
+
+## 7. 交互式呈现：Godot JSON
+
+静态 PNG 只能看一张图。gamma2godot 项目把同样的 `.gui` 转成
+`data/gui/<name>.json`，由 Godot 重建真实控件树（按钮状态、九宫格、文本、
+滚动列表），字段说明见其 `GUI_MODEL.md`。
+
+本仓库已实现同样的导出：
+
+```powershell
+python src\deltaxutils\gamma_formats.py gui-json x.gui out.json
+python gammaray.py convert <original> --only ui --ui-json
+```
+
+导出字段与对方 213 个 JSON 逐项核对过：
+
+- `version` / `textures` / 子窗口顺序一致；
+- `base_fields`（style/x/y/w/h）一致，负坐标写成有符号数；
+- `child_window_infos[0].image_lists` 的状态 ID、源/目标矩形、颜色、alpha、
+  旋转、state/substate 全部一致；
+- group 为 `u16 group_id + u16 reserved + 4*f32 rect`。
+
+完整对照见 [`gui.md`](../../gammaray-py/docs/GUI-JSON.md)。

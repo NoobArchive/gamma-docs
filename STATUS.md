@@ -272,13 +272,14 @@ pack     目录 -> .r + filelist_<version>.r(默认 out/datarel-时间戳)
 | 工具 | 作用 |
 |---|---|
 | `gammaray unpack/convert/pack/info` | GammaRay 前端统一入口 |
-| `deltaxutils/gamma_formats.py tex-*` / `unpack` / `r-*` / `fl-*` | 贴图与容器 |
+| `deltaxutils/classes/*` | 格式实现（tex/package/eqp/gui/eft/mtr/models） |
+| `deltaxutils/gamma_formats.py tex-*` / `unpack` / `r-*` / `fl-*` | 贴图与容器（兼容入口） |
 | `deltaxutils/gamma_formats.py eqp` / `skins` | 皮肤部件 + 权威皮肤表 |
-| `deltaxutils/gamma_formats.py gui-info` / `gui-render` / `gui-batch` | UI 结构与预览 |
+| `deltaxutils/gamma_formats.py gui-info` / `gui-render` / `gui-batch` / `gui-json` | UI 结构、预览与 Godot JSON |
 | `deltaxutils/gamma_formats.py eft-info` / `eft-tex` / `eft-preview` | 特效结构(逐 unit 字段/语义)/贴图表/结构预览卡 |
 | `deltaxutils/gamma_formats.py mtr-info` | 材质 extra、alphaMode、doubleSided |
 | `deltaxutils/gamma_models.py ams2glb` / `anf-info` / `anf-table` | 模型/骨架/动画(自动读 `.mtr`;kc 事件表) |
-| `deltaxutils/skin_sheet.py` | 皮肤 3D 缩略图与皮肤页拼图 |
+| `gammaray/skin_sheet.py` | 皮肤 3D 缩略图与皮肤页拼图 |
 
 产物目录:
 

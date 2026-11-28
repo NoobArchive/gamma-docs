@@ -6,6 +6,12 @@
 > 2026-11 起后端已迁入 `gammaray-py/src/deltaxutils/`(原 `gamma_formats.py` /
 > `gamma_models.py`)。新流程优先用 `gammaray`;下文旧 CLI 命令仍可作为
 > DeltaXUtils 直接调用示例。
+>
+> 2026-11-28 起格式实现拆到 `deltaxutils/classes/`,`gamma_formats.py` /
+> `gamma_models.py` 只保留兼容入口。下文 `python gamma_formats.py ...`
+> 请理解为在 `gammaray-py/src/deltaxutils/` 下执行,或改成
+> `python gammaray-py/src/deltaxutils/gamma_formats.py ...`。
+> 最低版本固定为 **Python 3.10+**。
 
 ## 0. 准备
 

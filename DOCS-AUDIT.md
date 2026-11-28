@@ -26,11 +26,13 @@
 - `README.md` — 项目入口与最小工作流;
 - `docs/GETTING-STARTED.md` — 解包 → 转换 → 打包;
 - `docs/ARCHITECTURE.md` — 工具布局、`gammaray-py` 设计、迁移计划;
+- `../gammaray-py/docs/ARCHITECTURE.md` — 代码目录/分层/最低 Python/验证清单;
+- `../gammaray-py/docs/GUI-JSON.md` — `.gui` → gamma2godot JSON 对照与导出;
 - `docs/formats/common.md` — `CCommonFileHead`/依赖/文本编码;
 - `docs/formats/tex.md` — `.tex`/ATF/ETC/JXR;
 - `docs/formats/package.md` — `.r`/filelist/分片与打包边界;
 - `docs/formats/rpack.md` — 目录回打包、filelist `size` 语义与 gx_dump 对比;
-- `docs/CODE-QUALITY.md` — `gamma_formats.py` 体量/ruff/拆分建议;
+- `docs/CODE-QUALITY.md` — 重构后的模块体量/剩余 ruff/后续顺序;
 - `docs/formats/skins.md` — equip/fusion/model-only 皮肤与三套 ID;
 - `../gammaray-py/docs/guyu2/formats/` — 古域2 0.9.12.31 旧版
   `.tex/.ams/.gui/.mtr` 差异(0x2711..0x2715);
