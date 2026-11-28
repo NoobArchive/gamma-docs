@@ -286,4 +286,6 @@ python gammaray.py convert <original> --only ui --ui-json
   旋转、state/substate 全部一致；
 - group 为 `u16 group_id + u16 reserved + 4*f32 rect`。
 
-完整对照见 [`gui.md`](../../gammaray-py/docs/GUI-JSON.md)。
+完整对照见 [`gui.md`](../../gammaray-py/docs/GUI-JSON.md)；
+对方运行时的文本层问题见
+[`GUI-RUNTIME-AUDIT.md`](../../gammaray-py/docs/GUI-RUNTIME-AUDIT.md)。
