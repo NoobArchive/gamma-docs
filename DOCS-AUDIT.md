@@ -41,9 +41,11 @@
 ## 3. 仍然缺的内容(按优先级)
 
 > 2026-11-28 补充:`features/text-and-formatting.md`、`features/ultra-say-filter.md`、
-> `features/mobile-update.md`、`products/battleofpainter/keyboard-control.md`、
-> `products/battleofpainter/rhythm-system.md`、`products/battleofpainter/leftover-assets.md`
-> 已从 stub 补成首版;`.lua/.txt/.xml` 仍有大量表未逐项说明。
+> `features/mobile-update.md`、`features/etc-configfiles.md`、
+> `products/battleofpainter/keyboard-control.md`、
+> `products/battleofpainter/rhythm-system.md`、`products/battleofpainter/debug-features.md`、
+> `products/battleofpainter/unused-assets.md` 已从 stub 补成首版;
+> `.lua/.txt/.xml` 仍有大量表未逐项说明。
 
 | 缺口 | 现状 | 建议 |
 |---|---|---|
