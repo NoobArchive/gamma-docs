@@ -239,9 +239,14 @@ const char *CGameAppClient::OnQueryTitle(...) {
 
 更新器/加载 UI 是 Gamma 手游的公共壳子:
 
-- `etc/gui/cfg/jieya1.gui`、`messagebox_gengxin.gui`、`gui/tex/bc_jieya.tex`、
-  `etc/loading_0..4.tex`、`logo0.jpg/.inf` 在《全民猎妖》《雷霆射击》
-  《贪吃蛇乐园》《爆彩童话》《粉刷匠大作战》之间可以直接替换;
-- 粉刷匠最终包的 `loading_*.tex` 仍有全民猎妖时代的 JPEG-XR 贴图;
+- 《爆彩童话》《贪吃蛇乐园》《粉刷匠大作战》用 `etc/gui/cfg/jieya1.gui`
+  + `messagebox_gengxin.gui` + `etc/gui/tex/*` 这套加载 UI;
+- 《全民猎妖》《雷霆射击》没有 `etc/gui`,直接用 `etc/loading_*.tex` /
+  `logo*.jpg`(`雷霆` 另有 `loginlogo.tex`);
+- 粉刷匠最终包同时保留了两套文件,但实际只引用 `etc/gui`;
+  `etc/loading_0..4.tex` 是未使用资产,详见
+  [`../products/battleofpainter/unused-assets.md`](../products/battleofpainter/unused-assets.md);
+- `logo0.inf` 目前只在粉刷匠包里见到;其他项目没有 `.inf`,走默认
+  Width=0 / Height=0.3 / Time=1000;
 - 1.3.3.4.7 的更新器仍保留 `AndroidCode` / `AndroidCoreCode_armeabi-v7a`
   两段包结构,即使服务器已不再下发。

@@ -1,12 +1,19 @@
-# 遗留资产
+# 未使用资产 / 旧作残留
 
-粉刷匠大作战具有诸多先前项目的残留资产。本文给出 **v1.3.3.4.7
-(`gx_dump`)** 的静态可达性分析:哪些文件在运行时没有任何引用链,
-以及这些文件最早能追溯到哪个项目/版本。
+粉刷匠大作战的包里有不少“没有接进 1.3.3.4.7 运行时”的文件。本文先给出
+**v1.3.3.4.7(`gx_dump`)** 的静态可达性分析,再把“本作未使用”和
+“旧作残留”分开:
 
-> 结论先行:2588 个文件中有 **635 个** 没有被 `etc/config/Lua/GUI/EFT/AMS/ANS/MTR`
-> 或 native 硬编码路径引用,合计 **16.68 MB(约 11.7%)**。
-> 其中大部分是旧皮肤、旧特效和旧 UI,不是解包错误。
+- **本作未使用**:在 1.3.3.4.7 的脚本/配置/UI/EFT/AMS/ANS/MTR/native
+  里没有引用链。它可能是旧资源,也可能是 1.3.x 新做但没接入的半成品。
+- **旧作残留**:不仅能证明本作未使用,还能在更早的粉刷匠版本或
+  《雷霆射击》《全民猎妖》等项目里找到同哈希文件,说明它是继承来的。
+
+> 结论先行:2588 个文件中有 **640 个** 没有被
+> `etc/config/Lua/GUI/EFT/AMS/ANS/MTR` 或 native 硬编码路径引用,
+> 合计 **16.86 MB(约 11.8%)**。
+> 其中 326 个最早能对上 1.1.16.1,288 个只在最终包,
+> 26 个来自雷霆/全民/贪吃蛇。
 >
 > 完整清单:`_agent-sandbox/leftover_analysis/unreachable.csv`
 > (路径、字节数、最早来源、同哈希匹配数)。
@@ -31,7 +38,9 @@
 
 以下视为“运行时一定会加载/已经加载”:
 
-- `etc/**`(更新器、logo、loading、appstring、version.inf、SDK 配置);
+- `etc/**`,但 **排除 `etc/loading_*.tex`**:
+  粉刷匠的加载画面走 `etc/gui/cfg/jieya1.gui` + `etc/gui/tex/bc_jieya.tex`,
+  `etc/loading_*` 在 1.3.3.4.7 里没有引用(雷霆/全民才直接用这些图);
 - `config/**`(引擎按目录加载的表);
 - `misc/**/*.lua`(保守起见,所有脚本都算根);
 - native 硬编码路径直接指向的文件。
@@ -64,10 +73,12 @@
 | `fx/mod` | 29 | 0.08 MB |
 | `fx/ani` | 32 | 0.07 MB |
 | `gui/tex` | 1 | 0.06 MB |
+| `etc`(仅 `loading_*.tex`) | 5 | 0.18 MB |
 | `map/colour` | 1 | 0.05 MB |
 | `sound` | 3 | 0.08 MB |
 | `mat` | 9 | <0.01 MB |
 | `role/dress` | 1 | <0.01 MB |
+| **合计** | **640** | **16.86 MB** |
 
 按最早来源:
 
@@ -76,12 +87,13 @@
 | `fsj_1116` | 326 | 最早能对上 1.1.16.1 全量解包 |
 | `only-gx` | 288 | 1.1.16.1/1.2.3/1.3.0.1/雷霆/全民都没有同哈希 |
 | `leiting` | 16 | 雷霆射击 |
-| `quanying` | 5 | 全民猎妖 |
+| `quanying` | 9 | 全民猎妖(含 4 个 `loading_*.tex`) |
+| `snake` | 1 | 贪吃蛇乐园(`etc/loading_0.tex`) |
 
 > “only-gx”不等于“1.3.3 新增”:1.3.2 是 Lite 包,没有资源包;
 > 1.3.1 没有样本。它只表示“在我们掌握的全量解包里第一次出现是 1.3.3.4.7”。
 
-## 3. 高置信遗留组
+## 3. 高置信未使用组
 
 ### 3.1 旧皮肤模型(`role/mod/*_a`,14 个)
 
@@ -220,6 +232,7 @@ fsj_haoyou_xingbieitem.gui        2,062 B
 | 文件 | 说明 |
 |---|---|
 | `role/dress/male.eqp` | 爆彩时代遗留,运行时未使用;29 个名字与正式 `equip.txt` 不一致,详见 `formats/eqp.md` |
+| `etc/loading_0..4.tex` | **本作未使用**;粉刷匠加载画面走 `etc/gui/cfg/jieya1.gui` + `etc/gui/tex/bc_jieya.tex`。雷霆/全民/爆彩/贪吃蛇仍直接使用各自的 `loading_*.tex` |
 | `gui/tex/shadow_t01.tex` | 旧阴影贴图,1.1.16.1 起存在 |
 | `gui/tex/bc_jieya.tex` / `etc/gui/tex/bc_jieya.tex` | 两份同图,分别服务 `gui/cfg/jieya1.gui` 与 `etc/gui/cfg/jieya1.gui` 两个加载阶段,**不是**遗留 |
 | `map/colour/peise.bmp` | `gui/tex/peise.tex` 的源图;运行时只读 `.tex` |
@@ -235,6 +248,8 @@ fsj_haoyou_xingbieitem.gui        2,062 B
    `fx/tex/textures/` 的 16 个旧贴图、`mat/specular.mtr`、
    `mat/lighttrans*.mtr`、`mat/alphablend_ccw*.mtr`、`mat/shui_cp.mtr`。
    这些文件在 1.1.6.6 之前的项目里就有,粉刷匠只是没有删。
+   `etc/loading_1..4.tex` 来自全民猎妖、`etc/loading_0.tex` 来自贪吃蛇/爆彩,
+   在那些项目里是直接加载的,粉刷匠改用 `etc/gui` 后才失效。
 2. **粉刷匠 1.1.x 自身旧内容**:
    326 个文件最早能对上 1.1.16.1 全量解包,包括旧皮肤 `_a` 模型、
    旧段位 `dw_*`、旧宝箱 `baoxiang_*`、旧音符 `new_note_01*`、
