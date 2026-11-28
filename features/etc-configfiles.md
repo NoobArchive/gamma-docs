@@ -86,6 +86,81 @@
 1.1.19 以后删掉 `ServerList`。1.3.3 与 1.1.19 的 `client_config.xml`
 完全相同(822 字节,MD5 `adb34fcd...`)。
 
+## 2.5 引擎会读、但模板里没有的键
+
+这些键不出现在 `client_config.xml` 里,但 `CBaseApp::Init` /
+`CGameAppClient::OnStarted` 会主动查找。想调引擎行为时可以直接加:
+
+| 键 | 读取点 | 作用 | 出现版本 |
+|---|---|---|---|
+| `StartTime` | `CBaseApp::Init` | 读 `Year/Month/Day/Hour/Minute`,调用 `SetNatureTime` 改引擎时间;可用于活动/跨天测试 | 1.1.6.x+ |
+| `SingleFrameLog` | `CBaseApp::Init` | 写入 `this+247`;`UpdateOneFrame` 每帧 flush 日志文件 | 1.1.6.x+ |
+| `EnableDump` | `CBaseApp::Init` | 写入 `this+232` 的 dump 开关 | 1.1.6.x+ |
+| `OperationMode` | `CGameAppClient::OnStarted` | 写入 `this+671` 的 bool,运营/操作模式标志;后续用途未完全定位 | 1.1.6.x+ |
+| `MusicLoadPath` | `CGameAppClient::OnStarted` | 读 `Path` 属性,作为 `netmusic_path` 的本地回退 | 1.1.19+ |
+| `ChannelShare` | `CGameAppClient::OnStarted` | 读 `File` 属性,作为 `channel_share` 的本地回退 | 1.2.3+ |
+| `ShowDebugInput` | `CGameAppClient::OnStarted` | 非 0 时注册 Lua 常量 `SHOW_DEBUG_INPUT=1`,启动即显示调试输入框 | 1.3.0.1+ |
+| `ServerList` | `CGameAppClient::OnStarted` | 读 `File` 属性到 `this+620`;`GetServerListPath` 在 `server_list` 命令行未设置时回退到它 | 1.1.6.x+(1.3.3 仍能读,正式 XML 已删) |
+| `Delay` | `ConnectToFieldServer` / `CGameConnToField::OnTick` | 读 `Min`/`Max`,调用 `SetNetDelay`;断线重连也用它 | 1.1.6.x+ |
+
+`StartTime` 的 XML 片段:
+
+```xml
+<StartTime Year="2017" Month="6" Day="1" Hour="0" Minute="0"/>
+```
+
+`SingleFrameLog` / `EnableDump` / `ShowDebugInput` 都是**开关型**:
+
+```xml
+<SingleFrameLog>1</SingleFrameLog>
+<EnableDump>1</EnableDump>
+<ShowDebugInput>1</ShowDebugInput>
+```
+
+`ShowDebugInput` 是 1.3.0.1 才加入的;1.1.6.x / 1.2.x 没有这个字符串。
+它比“点 8 次 wifi”更直接,适合开发包。
+
+## 2.6 写在 XML 里、但引擎不读的键
+
+| 键 | 结论 |
+|---|---|
+| `UpdateAllData` | 1.3.3 的 `libShellClient.so` 没有该字符串;更新器不读 |
+| `FrameRateLimited` | 1.3.3 没有该字符串;`OnStarted` 直接 `SetBoolOption(0, 0)`,帧率限制由 `/framelimit` 控制 |
+| `SearchPathDesigner` | 1.3.3 没有该字符串;只读 `SearchPathProgrammer` |
+| `Script` / `SWF` | AS3 项目(全民/雷霆)专用;Lua 客户端不读 |
+| `ReadPackFirst` / `GUIResPath` / `GUIResOrgSize` / `Shell.*` | 古域2 端游字段;手游不读 |
+| `ServerList` | 不是死键:1.3.3 仍能读,但只作为 `server_list` 的本地回退;正式 XML 已删 |
+
+### `ServerList` 的前后变化
+
+1.1.6.6 / 1.1.6.10 的 `client_config.xml`:
+
+```xml
+<ServerList File="http://res.fsj.mqgamer.com/fsj_serverlist.txt" />
+```
+
+- `CGameAppClient::OnStarted` 把它读进 `this+620`;
+- `GetServerListPath()`:
+
+  ```c
+  p = GetCmdLineByType("server_list");
+  return p ? p : this->localServerList;   // this+620
+  ```
+
+- 所以 1.1.6.x 是“本地配置优先/回退”;服务器列表地址可以直接改 XML。
+
+1.1.19 起删除该节点,改由更新 INI 下发:
+
+```ini
+[ServerList]
+URL = http://.../serverlist.txt
+```
+
+`CAppUpdateMgr::OnNewCodeVersionRetrieved` 读到后调用
+`SetCmdLine("server_list", URL)`,命令行值优先于本地字段。
+1.3.3 的代码仍保留 `this+620` 的读取逻辑,但正式 XML 没有
+`ServerList`,所以最终实际来源是服务端 INI;本地回退为空。
+
 ## 3. `directory.xml`
 
 路径语义:
