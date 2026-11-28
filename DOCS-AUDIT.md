@@ -40,9 +40,14 @@
 
 ## 3. 仍然缺的内容(按优先级)
 
+> 2026-11-28 补充:`features/text-and-formatting.md`、`features/ultra-say-filter.md`、
+> `features/mobile-update.md`、`products/battleofpainter/keyboard-control.md`、
+> `products/battleofpainter/rhythm-system.md`、`products/battleofpainter/leftover-assets.md`
+> 已从 stub 补成首版;`.lua/.txt/.xml` 仍有大量表未逐项说明。
+
 | 缺口 | 现状 | 建议 |
 |---|---|---|
-| `.lua` / `.txt` / `.xml` | 未研究 | 动态 UI、数值表、玩法参数;做表驱动填充 |
+| `.lua` / `.txt` / `.xml` | 动态 UI/数值表已开始整理(节奏、过滤、更新、键盘);其余表未逐项说明 | 按模块补表驱动文档 |
 | `.ani` 光标 | 只有旧笔记入口地址 | 单独写 `formats/ani.md`,校对 RIFF 块 |
 | `.264` | 未处理 | 直接封装 mp4,校验音视频轨 |
 | `loading_1..4` JXR | 只抽 `.jxr` | jxrlib/texconv 转 PNG |

@@ -1,30 +1,247 @@
 # 手游端更新/加载器
 
-自 2015 年《全民猎妖》开始，所有手游通用
+自 2015 年《全民猎妖》开始,所有手游通用。
 
-《爆彩童话》《贪吃蛇乐园》《粉刷匠大作战》UI 资源可互换
+《爆彩童话》《贪吃蛇乐园》《粉刷匠大作战》UI 资源可互换;直到《粉刷匠大作战》
+最终版本仍有全民猎妖残留。
 
-直到《粉刷匠大作战》最终版本仍有全民猎妖残留。
+> 实现:`CAppUpdateMgr` / `CUpdateWnd` / `CLoadingUI`(`libShellClient.so`)。
+> 配置:`etc/appstring.txt`、`etc/version.inf`、`etc/client_config.xml`、
+> `etc/directory.xml`、`etc/logo*.inf`。
 
-stub
+## 1. 启动与更新链路
 
-## 文件校验功能
+1. `CAppUpdateMgr::Init` 读取:
+   - `etc/appstring.txt` 到字符串表;
+   - `etc/version.inf` 的 `[client] ver` 与 `[svn]` 各键;
+   - `etc/client_config.xml`(资源搜索路径、窗口尺寸等);
+   - `etc/directory.xml` 的 `DataPath`。
+2. 拼出更新检查 URL,参数包括 `time`、`client_version`、`package_version`、
+   `shell_version`、`user_param`、渠道 PID/GID。
+3. 拉取服务端 INI(`OnNewCodeVersionRetrieved`),读取:
+   - `Media.Code` / `Media.SDKType` → 写入 `media_code` / `media_sdk_type`;
+   - `UpdateInfo.URL` → `CAppUpdateMgr` 的更新地址;
+   - `ServerList.URL` → `server_list`;
+   - `Data.URL` → `netmusic_path`;
+   - `ChannelShare.URL` → `channel_share`;
+   - `Review.Version` / `Review.Path` → 审核/热更分支;
+   - `AndroidCode`、`AndroidCoreCode_armeabi-v7a` 两个包段:
+     `Version` / `Size` / `Md5` / `URL`,以及 `AndroidCode.Signature`;
+   - `Silent.Size`、`Stat.ActiveUrl` 等运营字段。
+4. 比较本地 `version.inf` 的 `[svn]` 与包版本,决定是否下载;
+   下载后解 LZMA、写 cache、重启加载新模块。
+5. 资源侧仍由 `filelist_<Data.Version>.r` + 热更新 cache 驱动,
+   详见 [`../formats/package.md`](../formats/package.md)。
 
->
-> 1.您的游戏包可能是在非正常渠道下载，导致无法更新；
->
-> 2.点击下方#R 【确定】 #n按钮，下载#R官方最新包
->
-> 3.您也可以加入官方Q群：#R656889474#n 获取更多信息。
->
+`etc/directory.xml` 里粉刷匠的正式 `DataPath`:
 
-粉刷匠二测后在 appstring.txt 中额外添加了 invalidsignature 和 officalurl 等字段用于在文件校验失败时提醒，但实测中《粉刷匠大作战》似乎并没有进行哈希校验？
+```text
+http://bop.webpatch.sdg-china.com/fenshuajiang/versioninfs/
+```
 
-stub
+该地址只提供版本检查/服务器列表一类的 INI,不直接分发 filelist 或资源包;
+资源更新走另一套 filelist/cache 逻辑。
 
-## appstring.txt
+## 2. 检查更新画面
 
-title 字段是否是用于编译为 Windows 端游时的窗口名称？
+`CUpdateWnd::OnCreated` 先尝试 `etc/UpdateVideo.264` + `UpdateVideo.mp3`:
+存在就播放视频,播完进入 logo 幻灯片;不存在则直接走 logo。
 
-“节奏粉刷匠” 在 一测上线时便已经使用“粉刷匠大作战”一名，但该名称在 title 字段中仍然一直使用。
+logo 规则(`CUpdateWnd::OnPlayEnd` / `DrawWndBackground`):
 
+- 文件对:`logo0.jpg` + `logo0.inf`,`logo1.jpg` + `logo1.inf`……直到缺号;
+- `logoN.inf` 的 `[Size] Width/Height`:
+  - `0` = 使用原图尺寸/由另一边保持比例;
+  - `0 < 值 <= 1` = 屏幕宽/高的比例;
+  - `> 1` = 像素;
+- `[Option] Time` = 该张显示时长(ms);`< 0` 表示等待点击/回调;
+- `logo0` 缺失时使用内嵌的 8293 字节默认图,不会黑屏退出。
+
+`etc/logo0.inf` 实测:
+
+```ini
+[Size]
+Width = 0
+Height = 0.3
+[Option]
+Time = 2000
+```
+
+即 logo 按屏幕高度的 30% 等比缩放。**同一张 `logo0` 纹理还会被拉伸成整个
+更新窗口的背景**,再在中间画一次按比例缩放的 logo(见 `DrawWndBackground`
+的两次 `RenderDefault2D`)。因此:
+
+- 图片必须自带能铺满全屏的黑色/不透明背景,否则拉伸后整屏颜色会变;
+- 已知可用尺寸是 `256x128`(粉刷匠/爆彩童话/贪吃蛇乐园)和
+  `512x128`(全民猎妖/雷霆射击);
+- 其他尺寸/比例不一定会被引擎拒绝,但会让“黑色背景”看起来被破坏,
+  这是双次绘制 + 比例缩放的结果,不是解码失败。
+
+## 3. 版本检测失败允许继续加载
+
+这是 1.1.6.6–1.2.x 与 1.3.x 的一个明确代码差异,不是配置项。
+
+`CAppUpdateMgr::OnNewCodeVersionRetrieved(this, ini)` 在 **服务端 INI 为空**
+(`ini == nullptr`)时:
+
+### 1.1.6.6 / 1.2.3(均已反编译)
+
+1.1.6.6:
+
+```c
+if (ini == nullptr) {
+    result = 0;
+    this[208] = 0;
+    GammaFileMgr()->Load("pkgroot:/version.inf", "", 0);
+}
+return result;
+```
+
+1.2.3 的同一条分支只是结构体偏移不同(`this+160`),逻辑相同:
+
+```c
+this[160] = 0;
+result = 0;
+GammaFileMgr()->Load("pkgroot:/version.inf", "", 0);
+```
+
+- 不调用 `ShowLoadingMsg`;
+- 把标志字节 `this+208` 置 0;
+- 直接加载本地 `pkgroot:/version.inf`;
+- 更新器返回失败,但启动流程继续用包内资源。
+
+### 1.3.x(粉刷匠 1.3.3.4.7)
+
+```c
+if (ini == nullptr) {
+    result = 0;
+    ShowLoadingMsg(1);      // 1 = versionfailed
+}
+return result;
+```
+
+`CLoadingUI` 的字符串表索引 1 正是 `versionfailed`:
+
+```text
+#R版本下载失败,无法下载版本,请检查网络连接
+```
+
+所以 1.3.x 在版本检查失败时停在错误框,不再回退本地 `version.inf`。
+1.1.6.6 的这条分支没有 `invalidsignature` / `ShowSignatureInvalidMsg`
+引用(这两个符号从 1.1.7.1 二测初版才出现),也印证它是更早的“宽松启动”逻辑。
+
+> 结论:想恢复“版本检测失败仍可进游戏”,不能只改 `appstring.txt`;
+> 需要在 `OnNewCodeVersionRetrieved` 的空 INI 分支去掉 `ShowLoadingMsg(1)`,
+> 并补上 `pkgroot:/version.inf` 的本地加载。
+
+## 4. 文件校验功能
+
+先说结论:**粉刷匠没有对本地资源做逐文件哈希校验**;它做的是
+“下载包 MD5 + APK 签名”两层校验,而且只在更新流程里生效。
+
+### 4.1 下载包 MD5
+
+`CAppUpdateMgr::CheckMd5(ECodeType, data, size)`:
+
+- 从 `this + 24*type + 144` 取服务端给的期望 MD5;
+- 对下载到的包算 MD5,转成小写十六进制比较;
+- 不一致 → `ShowLoadingMsg(3)` → `programfailed`
+  (`#R程序下载失败,无法下载程序,请检查网络连接`)。
+
+调用点只有 `OnNewCoreCodeLoaded`(核心代码包),不是每个 `.r` 资源包。
+
+### 4.2 APK 签名
+
+`OnNewCodeVersionRetrieved` 读取 `AndroidCode.Signature`:
+
+```c
+GetApplicationSignature(buf);          // Java PackageManager 签名
+this[97] = (strcmp(buf, serverSignature) == 0);
+```
+
+- 服务端没给 `Signature` 时,`this[97]` 保持 1;
+- 下载/安装前若 `this[97] == 0`,调用
+  `CUpdateWnd::ShowSignatureInvalidMsg(CAppUpdateMgr::OpenOfficalURL)`;
+- `CLoadingUI::OnSignatureInvalidMsg` 把 `appstring.txt` 的
+  `invalidsignature` 设为提示文本,按钮回调打开 `officalurl`。
+
+`invalidsignature` 原文:
+
+```text
+#r#r#r1.您的游戏包可能是在非正常渠道下载，导致无法更新；
+#r2.点击下方#R 【确定】 #n按钮，下载#R官方最新包#n；
+#r3.您也可以加入官方Q群：#R656889474#n 获取更多信息。#n
+```
+
+### 4.3 为什么看起来“没有校验”
+
+- 本地 `assets`/cache 里的 `.r` 只在 filelist 层做**大小**核对
+  (`fl-verify` 的 `size_mismatch`),没有逐文件 SHA/MD5;
+- 签名校验只在服务端返回 `AndroidCode.Signature` 且走更新下载时触发;
+- 服务器早已下线,正常启动不会进入这段逻辑;
+- 所以改包/替换资源不会被客户端哈希拦截,能启动与否主要取决于
+  filelist 的版本号、包大小和路径是否匹配。
+
+`filelistfailed` 是 filelist 拉取/解析失败,不是哈希失败;
+`programfailed` 才是下载包 MD5 失败;两者不要混用。
+
+## 5. appstring.txt
+
+`etc/appstring.txt` 是 **UTF-16LE(带 BOM)的两列 TSV**:
+
+```text
+title<TAB>节奏粉刷匠
+reconnect<TAB>正在重新连接...
+```
+
+`CAppUpdateMgr::Init` 逐行读入 `std::map<string,string>`;之后所有更新/加载
+UI 都通过 `CAppUpdateMgr::GetString(key)` 取文案。
+
+| key | 用途 |
+|---|---|
+| `title` | 应用/加载框标题 |
+| `reconnect` | 重连提示 |
+| `nospace` | 存储空间不足 |
+| `invalidsignature` | APK 签名不匹配 |
+| `officalurl` | 签名失败时“确定”打开的官网 |
+| `versionfailed` | 版本检查失败 |
+| `filelistfailed` | filelist 下载/解析失败 |
+| `programfailed` | 程序包下载/MD5 失败 |
+| `extractfailed` | 解压失败 |
+| `createappfailed` / `saveappfailed` / `installfailed` / `rebootfailed` | 安装/重启失败 |
+| `needupdate` / `needupdatewifi` | 资源更新流量提示 |
+| `checkversion` / `updateapp` / `extractres` / `updateres` / `loadingres` | 进度文案 |
+| `update_ver` / `update_size` / `update_wifitip` | 版本/大小/WiFi 提示 |
+
+### `title` 到底是什么
+
+`CGameAppClient::OnQueryTitle` 覆盖了 `Gamma::CBaseApp::OnQueryTitle`
+(默认返回 `"CApp"`),返回的就是 `appstring.txt` 的 `title`:
+
+```c
+const char *CGameAppClient::OnQueryTitle(...) {
+    return CAppUpdateMgr::GetString("title");
+}
+```
+
+它是**引擎向平台层查询应用标题**的接口:
+
+- Windows 构建用它作窗口标题;
+- Android 的 launcher 名称来自 `AndroidManifest.xml` / `resources.arsc`,
+  不是这个字段;
+- 更新/加载对话框也直接把 `title` 设到 `CLoadingMsgTips` 的 `title` 控件。
+
+所以“节奏粉刷匠”在改名“粉刷匠大作战”后仍留在 `title` 里,是
+**窗口/加载框标题没有跟着改**,不是游戏名回退。它也不影响包名、渠道名或
+服务器识别。
+
+## 6. 跨项目复用
+
+更新器/加载 UI 是 Gamma 手游的公共壳子:
+
+- `etc/gui/cfg/jieya1.gui`、`messagebox_gengxin.gui`、`gui/tex/bc_jieya.tex`、
+  `etc/loading_0..4.tex`、`logo0.jpg/.inf` 在《全民猎妖》《雷霆射击》
+  《贪吃蛇乐园》《爆彩童话》《粉刷匠大作战》之间可以直接替换;
+- 粉刷匠最终包的 `loading_*.tex` 仍有全民猎妖时代的 JPEG-XR 贴图;
+- 1.3.3.4.7 的更新器仍保留 `AndroidCode` / `AndroidCoreCode_armeabi-v7a`
+  两段包结构,即使服务器已不再下发。
