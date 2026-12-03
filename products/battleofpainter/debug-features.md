@@ -11,6 +11,10 @@
 > 实现:`misc/ShellCommonLua/debug/CCmdMgrBase.lua`、
 > `misc/ShellClientLua/debug/CClientCmdMgr.lua`、`CCmdInput.lua`;
 > native:`Gamma::CScriptLua::DebugBreak`、`Gamma::CDebugLua`。
+>
+> 粉刷匠的客户端包里没有 `CCmdMgrGasGac` 这一层(爆彩童话 1.1.0.2 有);
+> 粉刷匠的 `CClientCmdMgr` 直接继承 `CCmdMgrBase`。爆彩的完整命令框架见
+> [`../baocai/debug-features.md`](../baocai/debug-features.md)。
 
 ## 1. 怎么打开控制台
 
@@ -56,7 +60,7 @@ Invalid GM <原输入>
 
 ## 3. 本地 GM 命令
 
-### 3.1 `CCmdMgrBase`(所有项目通用)
+### 3.1 `CCmdMgrBase`(所有项目都有,但内容不同)
 
 | 命令 | 参数 | 功能 |
 |---|---|---|
