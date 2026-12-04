@@ -56,6 +56,9 @@ else
 `version.inf` 里对应 `[DeltaXCode]`。文档类是
 `deltaxcpp.DeltaxCpp extends deltaxcpp.appframe.Application`。
 
+> DeltaX 的命名边界、哪些项目真的用了、`libDeltaxAdapter` →
+> `libAndroidBoot` 的演变,见 [`../../features/deltax.md`](../../features/deltax.md)。
+
 内容大致三类：
 
 - 149 个 `deltax.*`：纯 AS3 接口/框架（`IApplication`、`BaseApplication`、

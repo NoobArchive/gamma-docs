@@ -35,11 +35,14 @@
 | 《爆彩童话》2017 Android | 广州悦岩居 | 没有公开 Gamma 文章 | `libShellClient.so` 含 Gamma/CGameAppClient;`media.inf=uc` | 否(悦岩居) |
 | 《贪吃蛇乐园》200.0.0(2016 旧包) | 旧包 `media.inf=yyjandroid`,悦岩居系 | 没有公开 Gamma 文章 | `libShellClient.so` 含 Gamma/CGameAppClient;资源与粉刷匠/爆彩同源 | 否(悦岩居) |
 | 《粉刷匠大作战》2017 Android | 妙趣 | 没有公开 Gamma 文章 | `libShellClient.so` 含 Gamma/CGameAppClient;`media.inf=gw9e/snda` | 否(妙趣) |
-| **《全民猎妖》2015 Android** | **悦岩居 × 37wan / 三七互娱合作开发**;公开页面常写 37 自研 | **没有**公开 Gamma 文章 | `libShellClient.so` 含 `Gamma`/`GammaKernel`/`CGameAppClient`/`DeltaX`;`gac_config.xml` 是 AS3/SWF 配置;`media.inf=37wan`;GUI 包内出现 `webguyu.chat.ui.RichWndHandleLink` | 否(悦岩居合作项目) |
+| **《全民猎妖》2015 Android** | **悦岩居 × 37wan / 三七互娱合作开发**;公开页面常写 37 自研 | **没有**公开 Gamma 文章 | `libShellClient.so` 含 `Gamma`/`GammaKernel`/`CGameAppClient`/`DeltaXCode`;`gac_config.xml` 是 AS3/SWF 配置;`media.inf=37wan`;GUI 包内出现 `webguyu.chat.ui.RichWndHandleLink` | 否(悦岩居合作项目) |
 
 > “代码证据”不等于“官方授权”。雷霆/全民的公开归属写法互相冲突
 > (百度/九游各写一方),但包内 `webguyu.*` 与 Gamma 运行时说明它们
 > 都是悦岩居系的合作项目,不是第三方独立引擎。
+>
+> `DeltaXCode` 是 AS3 运行时段名,不是引擎符号;详见
+> [`../features/deltax.md`](../features/deltax.md)。
 
 ## 3. 逐项说明
 
@@ -132,7 +135,7 @@
   - `assets/etc/gac_config.xml`:`<Script>as3</Script>`、`<SWF Path="bin/release/">`;
   - `assets/etc/media.inf`:`Code = 37wan`;
   - `libShellClient.so` 6,892,924 B,含 `Gamma`、`GammaKernel`、
-    `CGameAppClient`、`DeltaX` 字符串;
+    `CGameAppClient`、`DeltaXCode` 字符串;
   - `gui/cfg/*.gui` 内出现 `webguyu.chat.ui.RichWndHandleLink`,即古域
     AS3 壳的 `webguyu.*` 命名空间;
   - 资源结构与雷霆/粉刷匠同源(`fx/tex/textures`、`etc/loading_*` 等)。

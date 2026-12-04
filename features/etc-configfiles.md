@@ -259,6 +259,10 @@ implib = 27479
 `[DeltaXCode]`、`[ShellCode]`、`[ServerList]`、`[Stat]`、`[UpdateInfo]`;
 粉刷匠把这些移到服务端 INI,只保留 `[Data]`。
 
+- `[DeltaXCode]` 是 AS3 运行时/绑定层 `DeltaxCpp.swf` 的版本段,
+  不是 Gamma 引擎版本;见 [`deltax.md`](deltax.md);
+- `[ShellCode]` 是游戏壳 `Main.swf` 的版本段。
+
 ## 6. `media.inf`
 
 ```ini
