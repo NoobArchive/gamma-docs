@@ -252,3 +252,63 @@ const char *CGameAppClient::OnQueryTitle(...) {
   Width=0 / Height=0.3 / Time=1000;
 - 1.3.3.4.7 的更新器仍保留 `AndroidCode` / `AndroidCoreCode_armeabi-v7a`
   两段包结构,即使服务器已不再下发。
+
+## 7. 只支持 HTTP,不支持 HTTPS
+
+这是部署更新服务器时最容易踩的坑:**Gamma 手游更新器只发明文 HTTP,
+不要给它纯 HTTPS 地址。**
+
+`libShellClient.so` 里的 HTTP 读取在 `CFileReader::ReadFromHttp`:
+它直接 `socket()` / `connect()` 到 `CAddressHttp::GetAddr()` 解析出的
+地址,然后拼 `GET`,没有任何 TLS 层。请求模板是:
+
+```text
+GET <url> HTTP/1.1\r\n
+HOST:<host>\r\n
+Accept:*/*\r\n
+Content-Length: 0\r\n
+Connection: Keep-Alive\r\n
+\r\n
+```
+
+它只做明文 socket + `HTTP/1.1` 解析,没有:
+
+- `https://` 字符串(整个 `.so` 为 0 处);
+- `CONNECT` 代理/TLS 握手;
+- OpenSSL / mbedTLS / libcurl;
+- Java `HttpsURLConnection` / okhttp。
+
+字符串里能看到的 `TLS` 是 C++ 的 thread-local storage / `TLS init function`,
+`SSL` 多半是 `lossless` 之类的子串,不是 TLS 协议。
+
+Win32 侧要分开看:
+
+- `Patcher.exe` 导入 `WININET`(`InternetReadFile`),
+  `ShellClient.exe` 导入 `InternetOpen` / `HttpSendRequest`;
+  WinINet 本身是支持 HTTPS 的;
+- 但 `ShellClient.exe` 里唯一的 `https://` 是
+  `https://gfb.gameflier.com/Billing/ingame/index_new.asp`,
+  是台湾游戏新干线的计费页,不是 Gamma 更新器;
+- `Patcher.exe` 本身没有 `http`/`https` 字面量,它读 `Launch.inf`;
+- 古域2 的 `Launch.inf` 三项全是 `http://gy2.joyegame.com/patchs/...`。
+
+所以准确的说法是:**手游更新器明确只支持 HTTP;Win32 patcher 理论上
+可能走 WinINet 的 HTTPS,但没有实测,发布配置仍然是 HTTP。**
+
+服务端也能验证“有的主机就是只开 HTTP”:
+
+| URL | HTTP | HTTPS |
+|---|---|---|
+| `res.fsj.mqgamer.com/fsj_serverlist.txt` | 200 | ECONNRESET |
+| `www.joyegame.com/` | 200(nginx 404 页) | TLS handshake failed |
+| `gy2.joyegame.com/` | 200 | 200(网站本身支持,不代表客户端支持) |
+| `d.guyu.games/` | 405(openresty) | 405(openresty) |
+
+> `res.fsj.mqgamer.com` 现在已经是用户自己的服务,这里只用来证明
+> “该主机只开 HTTP”,不是妙趣 2017 年的原始内容。
+
+所以:
+
+- 手游更新器/资源站至少保留一个 `http://` 入口;
+- 如果手游服务器只监听 443,客户端会在 `ReadFromHttp` 阶段失败;
+- 测服务器存活时,HTTP 和 HTTPS 要分开测,不能用 HTTPS 失败推断“服务没了”。
