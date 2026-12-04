@@ -373,7 +373,12 @@ if not g_App:IsDebug() then return end
 
 但 1.3.3 的 `CGameAppClient::IsDebug()` 是 `return 0`,所以这一段在正式包
 永远不会执行;`/debug 1` 和 `/help` 只改 `SetDebugFlag` 的位,`IsDebug()`
-不读它。详见 [`keyboard-control.md`](keyboard-control.md)。
+不读它。
+
+即使把 `IsDebug()` patch 成 1 或删掉 Lua 判断,Android 上也只有 `Space`
+和 F1–F6 有对应分支;F1–F6 只是累加 `CGameSceneClient+528` 的
+target-play 计数,`+/-`/方向键在 `CAndroidApp::AndroidInputHandler` 就被
+丢弃。详见 [`keyboard-control.md`](keyboard-control.md) §2/§4。
 
 ## 8. 使用建议
 

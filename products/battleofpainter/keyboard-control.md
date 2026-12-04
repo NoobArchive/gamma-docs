@@ -4,8 +4,12 @@
 在“新手教学”等把触控方向键锁住的场景里,键盘仍能移动/打节奏,因为
 `CGameMainLua` 的键盘监听不经过触控按钮的 LockFlag。
 
+1.3.x 的 WASD 在 Lua `CGameMainLua:OnKeyDownEvent`;1.1.6.x 没有这层
+Lua 监听,WASD 走 native `CGameMain::PreMsgDispatch` 的 `WM_KEYUP` 分支。
+
 > 实现:`CGameMainLua:OnKeyDownEvent`(`misc/ShellClientLua/gamemain/CGameMainLua.lua`)、
-> `CGameMain::ClickDir`(`libShellClient.so`)、`CGameStartLua:OnKeyDown`。
+> `CGameMain::ClickDir` / `CGameMain::PreMsgDispatch`(`libShellClient.so`)、
+> `CGameStartLua:OnKeyDown`。
 
 ## 1. 游戏内按键
 
@@ -32,6 +36,10 @@
 `CGameButton:OnClickTop/Down/Left/Right` 也是调同一个 `ClickDir`,
 只是额外加了一个箭头特效。
 
+1.1.6.x 没有这段 Lua;WASD 由 native `CGameMain::PreMsgDispatch` 在
+`WM_KEYUP`(257)里处理 65/68/83/87,再调 `ClickDir`。也就是说一测的
+键盘节奏是在**抬手**时判定,1.3.x 改成了按下。
+
 主菜单的 `CGameStartLua:OnKeyDown` 只处理 `VK_ESCAPE`:
 
 ```lua
@@ -56,11 +64,12 @@ end
 | 键 | 功能 |
 |---|---|
 | `Space` | `Director:Stop()` |
-| `F1`–`F6` | `Scene:AddTargetPlay(1/10/100/1000/10000/100000)` |
+| `F1`–`F6` | `Scene:AddTargetPlay(1/10/100/1000/10000/100000)`;只改内部计数,无可见 UI |
 | `-` / `+` | 场景缩放 ×1.1 / ÷1.1 |
 | `←` / `→` / `↑` / `↓` | 场景偏移 ±50px |
 
-关键点:**Android 正式包的 `CGameAppClient::IsDebug()` 是编译期常量**:
+关键点:**`IsDebug()` 只是第一道门**。Android 正式包的
+`CGameAppClient::IsDebug()` 是编译期常量:
 
 ```c
 int CGameAppClient::IsDebug(...) {
@@ -75,9 +84,41 @@ int CGameAppClient::IsDebug(...) {
 - `/help` 也调用同一个 `SetDebugFlag(1, true)`,同样无效;
 - 这不是“没找到开关”,而是 release 包把调试入口编译掉了。
 
-要恢复这些键,需要 patch `IsDebug()` 的返回值,或把 `OnKeyDownEvent` 里的
-`if not g_App:IsDebug()` 去掉。前者影响所有依赖 `IsDebug` 的逻辑,后者只影响
-键盘这一处。
+但**即使把 `IsDebug()` patch 成 `return 1`,或者直接删掉 Lua 里的
+`if not g_App:IsDebug()` 判断,Android 上这些键仍然大多不会有反应**:
+
+1. Android 的键码转换只放行一个白名单(见 §4):
+   - 数字 `0-9`、字母 `A-Z`、`F1-F12`、`Space`、`Enter`、`Tab`、
+     `Esc`、左右 `Shift` 等;
+   - `←/→/↑/↓`、`+`、`-`(包括小键盘)不在白名单里,
+     `CAndroidApp::AndroidInputHandler` 直接 `return 1` 把事件丢掉,
+     根本到不了 Lua。
+2. `F1-F6` 即使到了 Lua,动作也只是
+   `CGameSceneClient::AddTargetPlay(n)`,实现是
+   `*(this + 528) += n`;当前客户端里没有把这个值画到界面上的逻辑,
+   所以看起来“毫无反应”。
+3. `1.1.6.x` 的原生调试键同理:即使进入 `CGameMain::OnKeyDown`,
+   F1-F6 也只是累加 target-play 计数,`+/-`/方向键在 Android 输入层
+   就被丢掉。
+
+所以 `+/-`/方向键在 Android 上**无论怎么 patch `IsDebug` 都不会工作**;
+F1-F6 即使触发也只是改内部计数,不会有可见效果。`Space`(`Director:Stop()`)
+是这一段里唯一理论上可见的键,而且 `Space` 在白名单里;如果去掉判断后
+`Space` 也没反应,说明运行的 Lua 并没有被改到(包内 Lua 未重新打包,
+或 patch 打在了错误的 ABI/文件偏移),不是输入层的问题。
+
+要真正恢复这些键,需要同时:
+
+- patch `CAndroidApp::AndroidInputHandler`,把方向键/`+/-` 的 Android
+  keycode 映射成对应的 `VK_*`;
+- 或者在 `CGameMainLua`/`CGameMain` 里给调试动作接一个可见的 UI/日志。
+
+只在 Win32 控制台或带完整键盘映射的构建上,`IsDebug` 的 patch 才有意义。
+
+> 1.3.3 armeabi-v7a 的 `CGameAppClient::IsDebug` 在 IDB 里是
+> `0x386EF4`。直接改 APK 时要按 ELF program header 把虚拟地址换成
+> 文件偏移,并确认设备加载的是同一 ABI;只改 `armeabi` 而设备跑
+> `armeabi-v7a` 不会生效。
 
 ## 3. 调试控制台
 
@@ -107,15 +148,41 @@ int CGameAppClient::IsDebug(...) {
 
 ## 4. Android 输入
 
-Android 侧由 `CAndroidApp::AndroidInputHandler` 处理 `AInputEvent`,
-把 `AINPUT_EVENT_TYPE_KEY` 转成引擎的 `WM_KEYDOWN` / `WM_KEYUP`。
-因此:
+Android 侧由 `CAndroidApp::AndroidInputHandler` 处理 `AInputEvent`。
+它**不是**把所有按键都转成 `WM_KEYDOWN`:只映射下面这些,其余直接
+`return 1` 丢弃。
 
-- 实体键盘、模拟器键盘映射、蓝牙键盘都能用;
-- 纯触屏设备没有硬件键盘时,只能走屏幕方向键/全屏滑动;
-- `VK_*` 常量由引擎注册给 Lua,和 Windows 虚拟键码一致
-  (`VK_ESCAPE=27`、`VK_SPACE=32`、`VK_F1=112` 等)。
+| Android keycode | 引擎 wParam | 键 |
+|---:|---:|---|
+| 7–16 | 48–57 | `0`–`9` |
+| 29–54 | 65–90 | `A`–`Z` |
+| 131–142 | 112–123 | `F1`–`F12` |
+| 61 | 9 | `Tab` |
+| 62 | 32 | `Space` |
+| 66 | 13 | `Enter` |
+| 67 | 8 | `Backspace` |
+| 4 | 27 | `Esc` |
+| 59 / 60 | 160 / 161 | 左 / 右 `Shift` |
+| 57 / 58 | 164 / 165 | 左 / 右 `Alt` |
+| 82 / 83 | 162 / 163 | `Menu` / `Notification` |
+| 24 / 25 | 5 / 6 | 音量键 |
 
-MuMu 等模拟器可以把 WASD 映射到屏幕点击,但那是模拟器层的触控映射,
-和本节的 `WM_KEYDOWN` 是两条路径;要测试原生键盘逻辑,应直接用模拟器的
-“键盘输入”而不是“按键映射”。
+`←/→/↑/↓`(keycode 19–22)、`-`(69)、`=`(70)、`+`(81)、
+小键盘加减(156/157)都不在表里,会被 `AndroidInputHandler` 直接吃掉。
+实体键盘、模拟器“键盘输入”、蓝牙键盘走的都是这条路径,所以结果一致;
+MuMu 的“按键映射”则是模拟器层把键映射成触控,和这里不是同一条路径。
+
+`VK_*` 常量本身仍由引擎注册给 Lua,和 Windows 虚拟键码一致
+(`VK_ESCAPE=27`、`VK_SPACE=32`、`VK_F1=112` 等);问题不在常量值,
+而在 Android 输入层有没有把对应 keycode 送进来。
+
+要绕过模拟器的按键映射,可以直接用 ADB 发 Android keycode:
+
+```text
+adb shell input keyevent 131   # F1
+adb shell input keyevent 19    # DPAD_UP(会被 AndroidInputHandler 丢掉)
+adb shell input keyevent 69    # MINUS(会被丢掉)
+```
+
+如果 `131` 仍无反应,问题就在应用的 `OnKeyDown` 或可见性逻辑,
+不在输入映射;如果 `19`/`69` 无反应,则是输入层按预期丢弃。

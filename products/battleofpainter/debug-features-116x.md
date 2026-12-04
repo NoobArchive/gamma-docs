@@ -2,8 +2,9 @@
 
 一测 1.1.6.x 的 Lua 层没有 `CClientCmdMgr` / `CCmdMgrBase` 这套 GM 命令,
 所以没有 1.3.x 的 `/replay`、`/boolopt`、`/intopt`、`/gdb` 命令入口。
-但 native 层仍有调试功能,而且比 1.3.x **更直接**:调试键没有
-`IsDebug()` 开关,设置界面里还藏着一个测试登录输入框。
+但 native 层仍有调试功能:调试键没有 `IsDebug()` 开关,设置界面里还藏着
+一个测试登录输入框。注意“没有门禁”不等于“按了有反应”,实际还受 Android
+输入层的键码白名单限制,见 §1。
 
 > 样本:`旧版本/粉刷匠-1.1.6.6-一测`、`[170729]fsjdzz_v1.1.6.8`、
 > `[170804]粉刷匠-1.1.6.10-一测`。
@@ -32,10 +33,18 @@
 
 - 1.1.6.x 的这段代码**没有** `if not g_App:IsDebug() then return end`;
 - 1.3.x 把同样的功能移到 Lua,并用 `IsDebug()`(release 返回 0)锁住;
-- 因此一测的 F1–F6 在正式包里也能直接触发(只要当前在 `CGameMain` 场景内)。
+- 但“没有门禁”不等于“按了有用”:Android 输入层只放行数字/字母/
+  F1–F12 等少数键,方向键和 `+/-` 在 `CAndroidApp::AndroidInputHandler`
+  就被丢掉;
+- F1–F6 即使进入 `CGameMain::OnKeyDown`,动作也只是累加
+  `CGameSceneClient` 的 target-play 计数(`v5+172`),没有可见 UI;
+- 所以模拟器/正式包上实测仍是“只有 WASD 有反应”,不能用画面判断
+  调试键有没有被门禁。
 
-`CGameMain::OnKeyDown` 只处理这些调试键,不处理 WASD;一测的键盘移动
-尚未像 1.3.x 那样接到 `ClickDir`。屏幕方向键仍走触控/`ClickDir`。
+WASD 不走 `OnKeyDown`,而是 `CGameMain::PreMsgDispatch` 在 **WM_KEYUP**
+时处理:65/68/83/87 分别 `ClickDir(1/2/8/4)`。调试键和移动键是两条
+不同的 native 路径;调试键的动作又没有可见 UI,所以更容易被误判成
+“完全没有触发”。
 
 ## 2. `fsj_shezhi.gui` 左下角的隐藏输入框
 
@@ -171,7 +180,7 @@ CPlayer::ReplayNextFrame(player, x, y, stateA, stateB, flag != 0);
 |---|---|---|
 | Lua GM 命令 | 无 `CClientCmdMgr` | 40+ 条 |
 | 调试输入框 | `fsj_shezhi.W_test_denglu`(测试登录) | `gui/cfg/debug_input.gui`(GM 命令) |
-| 调试键开关 | 无,`CGameMain::OnKeyDown` 直接生效 | Lua 层 `IsDebug()=0` 锁住 |
+| 调试键开关 | 无,`CGameMain::OnKeyDown` 直接处理;但 Android 输入层只放行 F1–F12,方向/`+/-` 被丢弃 | Lua 层 `IsDebug()=0` 锁住 |
 | `/gdb` 命令 | 无命令入口,只有 Lua `gdb()` | `/gdb` 可用 |
 | 录像 | 24 字节/条,无 `/replay` | 28 字节/条,`/replay` |
 | 隐藏配置 | `StartTime/SingleFrameLog/EnableDump/...` | 增加 `ShowDebugInput/MusicLoadPath/ChannelShare` |
@@ -181,7 +190,9 @@ CPlayer::ReplayNextFrame(player, x, y, stateA, stateB, flag != 0);
 1. 用 1.1.6.6 非 SDK 包启动,进入设置页;
 2. 左下角会出现无背景的 `W_test_denglu` 输入框;
 3. 输入测试账号,点“登录”;
-4. 进入游戏后按 F1–F6 加目标分、`+/-` 缩放、方向键偏移;
+4. 进入游戏后按 F1–F6 只会改内部 target-play 计数;`+/-`/方向键在
+   Android 输入层被丢弃,不会缩放/偏移。要验证键值应在原生日志/调试版里看,
+   不要以画面为准;
 5. 需要看 `StartTime/SingleFrameLog` 时,把它们写进
    `assets/etc/client_config.xml` 再启动。
 
