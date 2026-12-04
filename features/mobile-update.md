@@ -30,6 +30,8 @@
    - `Silent.Size`、`Stat.ActiveUrl` 等运营字段。
 4. 比较本地 `version.inf` 的 `[svn]` 与包版本,决定是否下载;
    下载后解 LZMA、写 cache、重启加载新模块。
+   `[svn]` 的 `engine`/`implib` 是引擎的 SVN revision,不是语义版本;
+   详见 [`engine-versioning.md`](engine-versioning.md)。
 5. 资源侧仍由 `filelist_<Data.Version>.r` + 热更新 cache 驱动,
    详见 [`../formats/package.md`](../formats/package.md)。
 

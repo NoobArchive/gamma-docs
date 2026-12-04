@@ -27,11 +27,18 @@
    (`D:\game\guyu2`):`bin/release` 是完整 Gamma DLL 栈 + ShellClient;
    版本资源分挂九艺/悦岩居,Copyright 2010,但 PE 时间戳显示整包在
    **2024-04-24 重新编译**。公开宣传没提 Gamma,实物确认是 Gamma。
+   重编译发生在红点之后的“古域工作室”运营期(用户提供)。
 7. **九艺/悦岩居/妙趣/触手/红点是一条连续的人与代码线**:
    粉刷匠第一批包直接用 `game.fsj.joyegame.com:13962` 和
    `com.joyegame.sdk.SDKActivity`,2017-12 才叠加盛大 SDK;
-   悦岩居 2016 年自己把全民猎妖/雷霆射击/爆彩童话列为自家产品。
+   悦岩居 2016 年自己把全民猎妖/雷霆射击/爆彩童话列为自家产品;
+   赵青同时是九艺/悦岩居的法人/股东,妙趣 2017 年认缴大头也是赵青。
    细节见 [`lineage.md`](lineage.md)。
+8. **Gamma 没有统一的引擎语义版本**。引擎 DLL 的 `FileVersion` 固定
+   `1.0.0.1`;真正的引擎修订是手游 `etc/version.inf [svn] engine`
+   的 SVN revision(粉刷匠最终版 `27479`)。`CVersion` 是 App/数据/包
+   的 5 段版本类型,不是引擎版本。详见
+   [`../features/engine-versioning.md`](../features/engine-versioning.md)。
 
 ## 文件
 
@@ -43,6 +50,8 @@
   是否属于“九艺/悦岩居/妙趣之外”;含《古域2》Win32 客户端实物。
 - [`lineage.md`](lineage.md) — 九艺 → 悦岩居 → 妙趣 → 触手/红点 的
   公司与运营沿革,以及 joyegame 账号后台在古域2/粉刷匠之间的延续。
+- [`../features/engine-versioning.md`](../features/engine-versioning.md) —
+  Gamma 的版本类型、SVN 引擎修订、编译时间与文件格式版本的区别。
 
 ## 方法与边界
 
