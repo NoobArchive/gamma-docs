@@ -59,6 +59,16 @@ logo 规则(`CUpdateWnd::OnPlayEnd` / `DrawWndBackground`):
 - `[Option] Time` = 该张显示时长(ms);`< 0` 表示等待点击/回调;
 - `logo0` 缺失时使用内嵌的 8293 字节默认图,不会黑屏退出。
 
+内嵌图在 `libShellClient.so` 的 `.rodata`:
+
+- 1.3.3 armeabi-v7a:VA/文件偏移 `0x5283A0`;`CUpdateWnd::OnPlayEnd`
+  在 `logo0.jpg` 打不开时设 `size=8293`、`buffer=&unk_5283A0`;
+- 1.1.16.1 armeabi-v7a:`0x4D65C8`;1.1.19:`0x4E7618`;
+- 前 8292 字节是完整 JPEG(以 `FF D9` 结束),第 8293 字节是 `0`;
+- 256x128 RGB,就是默认的“GAMMA”字标;
+- 直接从对应 offset 截 8293 字节即可还原成 `.jpg`。
+  这个默认图只用于 `logo0`, `logo1` 及以后没有 fallback。
+
 `etc/logo0.inf` 实测:
 
 ```ini

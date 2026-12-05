@@ -161,6 +161,37 @@ URL = http://.../serverlist.txt
 1.3.3 的代码仍保留 `this+620` 的读取逻辑,但正式 XML 没有
 `ServerList`,所以最终实际来源是服务端 INI;本地回退为空。
 
+### `serverlist.txt` 的格式与 `Desc`
+
+`CGameLogin:OnLoadedEnd` 用 `CTabFile` 解析,不是古域2那种逗号
+`SERVER_BEGIN/LOGIN_BEGIN` 分块格式。
+
+```text
+ID	IP	Port	Open	Desc
+1	127.0.0.1	15062	0	服务器维护中,请稍后再试
+```
+
+要求:
+
+- **Tab 分隔**,UTF-8(可带 BOM)或 UTF-16LE BOM;`CTabFile` 不接受
+  非 UTF-8 的 ASC 文件;
+- 第一行是表头;`CGameLogin` 从第 1 行读到 `GetHeight()-1`,第 0 行
+  只当列名;
+- 列名必须精确匹配 `IP`、`Port`、`Open`、`Desc`(区分大小写,
+  **不能带尾随空格**);`ID` 列可有可无,只影响显示,不参与读取;
+- `Open` 用 `GetInteger` 读;`Open ~= 0` 视为可连接服务器;
+- `Desc` 用 `GetString` 读,只在**没有任何 Open 服务器**时显示:
+  `CGameLogin:ConnectWorld` 会把第一个 `Open == 0` 的 `Desc` 塞进
+  `MessageBox`;只要有至少一个 Open 服务器,客户端会随机选一个直接连,
+  `Desc` 完全不会被显示。1.3.3 没有“服务器列表选择框”这种 UI。
+
+这就是“官方文件里明明有 Desc,文本框却空”的两个常见原因:
+
+1. 表头写成了 `Desc ` / `desc` / 少列,`GetCloumn("Desc")` 找不到列;
+2. 服务器 `Open=1`,客户端直接连接,根本不会走显示 Desc 的分支。
+
+`Desc` 可以带 `#R`/`#n` 等富文本,`MessageBox` 会按 `CGRichWnd` 解析。
+
 ## 3. `directory.xml`
 
 路径语义:

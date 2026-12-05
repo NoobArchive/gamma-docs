@@ -279,13 +279,35 @@ shipped `CClientCmdMgr` 里只有 `/replay`,没有 `/record`;录制通常来自
 `/boolopt <type> <0/1>` 和 `/intopt <type> <value>` 直接调用:
 
 ```lua
-g_App:GetRenderer():SetBoolOption(type, value ~= 0)
+g_App:GetRenderer():SetBoolOption(type, value and value ~= 0)
 g_App:GetRenderer():SetIntOption(type, value)
 ```
 
 `CRenderer::SetBoolOption` 把值存进 3 字节位图,`SetIntOption` 存进
 `int[?]` 数组并置 `OnOptionChanged` 的脏位;索引越界没有保护,
 不要随便传大数。
+
+**`/boolopt` 的 0 参数实际关不掉**:
+
+`CCmdMgrBase:ParseCmd` 传进来的参数都是字符串,所以
+`value and value ~= 0` 在 `value == "0"` 时仍然是真(`"0" ~= 0` 为真)。
+结果是:
+
+```text
+/boolopt 3 0    -> SetBoolOption(3, true)
+/boolopt 3 1    -> SetBoolOption(3, true)
+/boolopt 3      -> SetBoolOption(3, nil/false)
+```
+
+要关闭某个 bool 选项,**不要带第二个参数**,直接写 `/boolopt <type>`。
+`/framelimit 0` 有同样的 bug,`/framelimit` 才是关闭。
+
+`SetBoolOption` 本身只写位图,不会立刻调用音频/资源子系统;音频音量是在
+`CRenderer::OnOptionChanged` 里读 bool 3/4 后设置的。`/boolopt` 不会触发
+`OnOptionChanged`,所以 3/4 在 1.3.3 的调试命令路径下不会改变当前音频;
+17(`ForceSilence`)没有任何读取点。游戏自己的设置界面/古域2 的
+`GameConfig.ini` 走的是另一套 `CBaseAppClient::EnableMusic/EnableSound/
+ForceSilence` 包装,不能拿 `/boolopt` 代替。
 
 ### 6.1 Bool 选项(0–23)
 
@@ -321,11 +343,18 @@ g_App:GetRenderer():SetIntOption(type, value)
 常用:
 
 ```text
-/boolopt 0 0      # 关帧率限制
+/boolopt 0        # 关帧率限制(注意不是 /boolopt 0 0)
 /boolopt 1 1      # 开水面反射
 /boolopt 9 1      # 关特效(排查性能)
-/boolopt 16 0     # 关法线贴图
+/boolopt 16       # 关法线贴图(不带参数 = false)
 ```
+
+这些 bool/int 名字来自引擎的 `ERendererBoolOption` / `ERendererIntOption`,
+和古域2 端游的 `usr/GameConfig.ini` 是同一套图形设置词汇
+(`FrameRatioLimied`、`WaterReflect`、`WaterRefract`、`ShadowMapLevel`、
+`MipmapLodBias`、`ModelLimited`、`EnableBlur`、`ForceFixPipe`、`VSync` 等)。
+古域2 有专门的 `CBaseAppClient` 方法读写这些值;手游只暴露了底层的
+`SetBoolOption`/`SetIntOption`,并不是每个枚举项都在 1.3.3 里有读取点。
 
 ### 6.2 Int 选项
 
@@ -355,6 +384,27 @@ g_App:GetRenderer():SetIntOption(type, value)
 `/intopt 7` 及以上没有找到 `GetIntOption` 读取点,可能只是存储但未使用;
 不要依赖。`/boolopt` 的 7 也不是 Lua 常量,但阴影代码会读,属于“半隐藏”
 选项。
+
+和古域2 `usr/GameConfig.ini` 的对应关系(同一套图形设置词汇,但不是
+每个都有手游读取点):
+
+| 古域2 `[Graphic]` | 手游对应 | 说明 |
+|---|---|---|
+| `FrameRatioLimied` | bool 0 | 帧率限制 |
+| `WaterReflect` | bool 1 | 水面反射 |
+| `WaterRefract` | bool 2 | 水面折射 |
+| `EnableBlur` | bool 18 | 屏幕模糊 |
+| `ShadowMapLevel` | int 0 | 阴影等级 |
+| `MipmapLodBias` | `SetGlobalMipmapLodBias` | 不是 `intopt` |
+| `AntiAliasLevel` | 未找到 | 古域2 的 `SetAntiAliasLevel` 包装 |
+| `ModelLimited` | 未找到 | 古域2 的模型数量限制 |
+| `ForceFixPipe` | 未找到 | 古域2 的固定管线开关 |
+| `VSync` | 窗口/渲染器 | 不是 bool/int option |
+| `Music` / `Sound` / `Silence` | `CBaseAppClient::EnableMusic/EnableSound/ForceSilence` | 直接走音频对象,不是 bool 3/4/17 |
+
+`/boolopt 3`、`/boolopt 4`、`/boolopt 17` 在 1.3.3 里没有接到音频对象:
+3/4 只在 `CRenderer::OnOptionChanged` 里被读,17 没有读取点。真要测试
+音频,用游戏内设置或直接调 `g_App` 的音频接口。
 
 ## 7. 调试快捷键
 
