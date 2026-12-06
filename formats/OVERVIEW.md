@@ -11,6 +11,8 @@
 - `.tex`:[tex.md](tex.md)
 - `.r`/filelist:[package.md](package.md)
 - 目录回打包/filelist `size`:[rpack.md](rpack.md)
+- 渲染地图/区域/逻辑场景:[map.md](map.md)、[rgn.md](rgn.md)、[sce.md](sce.md)
+- 启动流程/词典:[startup-flow.md](../features/startup-flow.md)
 - 模型/骨架/动画:[ams.md](ams.md)、[ans.md](ans.md)、[anf.md](anf.md)
 - UI/特效/材质/皮肤:[gui.md](gui.md)、[eft.md](eft.md)、[mtr.md](mtr.md)、[eqp.md](eqp.md)、[skins.md](../features/skins.md)
 - 历史线索:[legacy-notes.md](legacy-notes.md)

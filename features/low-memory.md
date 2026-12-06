@@ -4,7 +4,60 @@
 不会自动 GC、清资源缓存或调用 Lua。`CGameClient:OnLowMemory()` 为空
 不是漏写,而是 native 层根本没有把回调接到 Lua。
 
-## 1. 调用链
+## 1. 引擎怎么“感知”低内存
+
+引擎**不轮询内存**,也不看 `ActivityManager`;它只是注册了 Android
+`ANativeActivity` 的 `onLowMemory` 回调:
+
+```cpp
+// CAndroidApp::Run(ANativeActivity* activity, ...)
+callbacks->onLowMemory = CAndroidApp::OnLowMemory;
+```
+
+触发者是 Android framework / 运行时:
+
+```text
+Activity.onLowMemory()            // 系统认为进程已处于低内存
+  -> NativeActivity 的 JNI 分发
+  -> ANativeActivityCallbacks.onLowMemory
+  -> CAndroidApp::OnLowMemory
+```
+
+所以“引擎感知到”只发生在 **系统主动调用 `onLowMemory()`** 时。
+`onTrimMemory(level)` 是 Java `ComponentCallbacks2` 的回调,
+`ANativeActivityCallbacks` 里根本没有对应字段,1.3.3 也没有把
+`onTrimMemory` 转发到 native;`TRIM_MEMORY_RUNNING_CRITICAL(15)` 这类
+等级 native 侧看不到。
+
+### 截图里的日志怎么对应
+
+Lumia 830(1 GB)通过 `Computershik73/megler-w10m` 跑 Android 包时,
+logcat 里的顺序是:
+
+```text
+I/Megler: memory runs short: onTrimMemory(15) to 2 component(s)
+I/Megler: memory runs short: onLowMemory to 2 component(s), then a collection
+I/NDK_LOG: OnLowMemory begin
+I/NDK_LOG: WriteCommand:9
+I/NDK_LOG: OnLowMemory end
+I/NDK_LOG: AndroidCmdHandler begin:9
+I/NDK_LOG: Low memory warning!!!!
+```
+
+前两行是 **megler 的 Android 兼容层**检测到地址空间紧张后,按 Android
+语义调用 Activity 的 `onTrimMemory(15)` / `onLowMemory`;后面的
+`NDK_LOG` 才是 Gamma 自己的 `CAndroidApp::OnLowMemory`。`memory: running
+short (...)` 也是 megler 对 32 位地址空间的统计,不是游戏打印的。
+
+### 引擎自己读过的内存信息
+
+`CAndroidApp::FetchHardwareInfo` 只在启动时读一次 `/proc/meminfo` 的
+第一行(`MemTotal`),除以 1024 存成 MB,用于设备信息/上报;
+它**不参与低内存判定**,也没有后续轮询。`CAndroidApp::Run` 里还会用
+JNI 取 `Build.BRAND/MODEL`、`/proc/cpuinfo`、CPU 最大频率等,同样是
+一次性硬件信息。
+
+## 2. 调用链
 
 ```text
 Android ANativeActivity.onLowMemory
@@ -37,7 +90,7 @@ Android ANativeActivity.onLowMemory
 `CGammaFileMgr::ReleaseCache(bool)` / `CPackageMgr::ReleaseCache(bool)` 存在,
 但**不在这条低内存路径上**;1.3.3 里没有找到调用点。
 
-## 2. Lua 侧为什么是空的
+## 3. Lua 侧为什么是空的
 
 `misc/ShellClientLua/CGameClient.lua`:
 
@@ -50,7 +103,7 @@ end
 `CScript::RunFunction("CGameClient.OnLowMemory")`,也没有把事件塞进
 `g_App.m_EventDispatcher`。所以它是**死回调**。
 
-## 3. 实际会发生什么
+## 4. 实际会发生什么
 
 - 引擎只产生两行日志:
   - `OnLowMemory begin` / `OnLowMemory end`
@@ -59,7 +112,7 @@ end
 - 如果 Android 内存继续紧张,由系统 LMK 直接杀进程;
 - 没有“低内存自动降画质/清缓存”的机制。
 
-## 4. 如果要自己做
+## 5. 如果要自己做
 
 需要在 native 的 `CGameAppClient::OnLowMemory` 里加:
 

@@ -242,6 +242,8 @@ u8  campTypeMain
 - `.sce` 是**逻辑**数据:区域、刷怪、传送、事件、墨水、战斗 NPC;
 - `.map`/`.rgn` 是**渲染/地形**数据:高度、贴图、模型、天空盒、草地、水;
 - 两者通过 `nMetaID`/`scene_list.lua` 关联,不是同一个文件。
+- 区域名/UI 文本来自 `config/dictionary/*.txt`,见
+  [`../features/startup-flow.md`](../features/startup-flow.md)。
 
 ## 7. 解析注意
 

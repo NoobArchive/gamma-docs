@@ -1,92 +1,166 @@
-# `.map` 渲染地图与 `.rgn` 区域
+# `.map` 渲染地图
 
-`.map` 是渲染/地形地图,`.rgn` 是它按网格切出的区域块。逻辑场景
-(区域/刷怪/传送)是另一套 [`.sce`](sce.md),两者不要混。
+`.map` 是渲染/地形地图,负责依赖表、环境/天空、区域网格和 `.rgn` 索引。
+逻辑场景(区域/刷怪/传送/事件)是另一套 [`.sce`](sce.md);
+区域块本身的 chunk 布局见 [`rgn.md`](rgn.md)。
 
-> 实现:`Gamma::CMapFile`(`LoadSceneInfo` / `LoadTileSetInfo`)、
-> `Gamma::CMapRegion`(`LoadOneChunk` / `Load*`)、
-> `Gamma::CMapFileScene`(`OnLoadedEnd` / `OnCameraSetupEnvironment`)。
+> 实现:`Gamma::CMapFile`(`OnReadIndexData` / `LoadSceneInfo` /
+> `LoadTileSetInfo`)、`Gamma::CMapFileScene`(`OnLoadedEnd` /
+> `OnCameraSetupEnvironment`)、`Gamma::CMapRegion`。
 
-## 1. `.map` 头
+## 1. 文件头
 
-`.map` 以 `CCommonFileHead` 的变体开始:
+`.map` 用 `CCommonFileHead`:
 
 ```text
-u32 type          "map\0"
-u32 version       0x272A / 0x272B / 0x272C ...
+u32 type            "map\0"
+u32 version         0x2728 / 0x2729 / 0x272A / 0x272B / 0x272C ...
 u32 depCount
 dep[depCount]:
-  u32 tag         "ams\0" / "tex\0" / ...
-  u32 blockSize   该依赖块总字节数
-  u32 nameLen     UTF-16 字符数
-  nameLen × u16   UTF-16LE 相对资源路径
-deps 之后直接是地图索引/环境/区域网格,再由 `LoadSceneInfo`
-按自己的顺序读取;`.map` 变体不像标准资源头那样单独有 `extraSize`,
-不要拿 `.tex` 的公共头布局硬套。
+  u32 tag           "ams\0" / "ans\0" / "tex\0" / "eft\0" / "gfx\0" / 0xFFFFFFFF
+  u32 nameCount
+  nameCount × { u32 charCount; charCount × u16 UTF-16LE }
+u32 extraSize       之后整个地图数据区的字节数
+```
+
+依赖名是相对资源根的路径,反斜杠/正斜杠都有。通常的 tag 顺序是:
+
+```text
+ams  → 模型
+ans  → 骨架/动画集
+tex  → 贴图
+eft  → 特效
+gfx  → shader
 ```
 
 样本 `bc_cf1_c.map`:
 
 ```text
-6d 61 70 00   "map\0"
-2a 27 00 00   0x272A
-06 00 00 00   depCount=6
-61 6d 73 00   "ams\0"
-84 00 00 00   blockSize=132
-1d 00 00 00   nameLen=29
-6d 00 61 00 70 00 5c 00 ...   "map\tile\bf1\mod\cf1..."
+6d 61 70 00      "map\0"
+2a 27 00 00      0x272A
+06 00 00 00      depCount=6
+61 6d 73 00      "ams\0"
+84 00 00 00      nameCount=132
+1d 00 00 00      第一个名字 29 个 UTF-16 字符
+6d 00 61 00 ...  "map\tile\bf1\mod\cf1_t002.ams"
 ```
 
-依赖 tag 包含模型/贴图/材质;地图本身只引用,不内嵌这些资源。
+版本低于 `0x271B`(没有草地)时 `CMapFile::OnReadIndexData` 会直接
+抛 `Lower version!!`,不是兼容旧格式。
 
-## 2. `CMapFile::LoadSceneInfo` 关键字段
+`extraSize` 在样本里等于“文件剩余全部字节”:
+头之后的内容整体就是 `extra`,没有单独的 main data。
 
-`extra`/main 里的读取顺序(按 1.3.3):
+## 2. 地图 chunk 索引
+
+`extra` 开头是地图级 chunk 表:
 
 ```text
-u8  gridWidth
-u8  gridHeight
-u16 gridSpan?          // +102
-u16 regionCount?       // +104
-u8  flag               // +107
-u32 ...                // +108
-u32 ...                // +112
-u8[64] ...             // +116
-u8  ...                // +106
-u32 ...                // +180..+216
-u16 ...                // +220/+236 (version > 0x272A)
-...
-u32 fxCount            // +252, SFxInfo
-...
-u8  envGroupCount      // +264
-envGroupCount × SSceneEnvGroup
-...
-u32 ...                // +300..+316
-...(version > 0x272B 追加 6 个 u32)
-u16 skyBoxNameIndex    // 依赖表索引,写 +320
-u32 ...                // +324/+328
-regionMask[gridWidth*gridHeight/8]
-regionInfo[...]
+u32 chunkCount
+chunk[chunkCount]:
+  u8  type
+  u32 offset        绝对文件偏移
+  u32 size
 ```
 
-区域网格用位图标记哪些格子有 `.rgn`。`CMapRegion` 的路径是:
+`OnReadIndexData` 只支持两种:
+
+| type | 函数 | 内容 |
+|---:|---|---|
+| 0 | `LoadSceneInfo` | 网格尺寸、环境组、区域位图、`.rgn` 列表、压缩格数据 |
+| 1 | `LoadTileSetInfo` | 地表/草地/水面贴图组、terrain set 参数 |
+
+`type > 1` 被忽略。
+
+样本 `bc_cf1_c.map` 的 `extra` 开头:
+
+```text
+03 00 00 00            chunkCount=3
+00 3c 3c 00 00 97 0e 00 00    type=0 offset=0x3c3c size=0x0e97
+01 d3 4a 00 00 80 06 00 00    type=1 offset=0x4ad3 size=0x0680
+0c 0c c6 fd ...               第三条记录与 chunk0 数据重叠
+```
+
+这里有一个实际存在的格式怪癖:这批地图(0x2728–0x272C)都写
+`chunkCount=3`,但真正有效的只有 type 0/1 两条;第三条的
+`type/offset/size` 正好落在 chunk0 的头 9 字节上,`type` 等于
+`gridWidth`(4–20),所以引擎读完会直接忽略它。
+解析器应按“最多两条有效记录”处理,不要因为第三条是垃圾就认为文件坏了。
+
+## 3. `LoadSceneInfo`
+
+按 1.3.3 的读取顺序:
+
+```text
+u8  gridWidth           // 区域数 X
+u8  gridHeight          // 区域数 Y
+u16 a                   // 每区域像素/格尺寸一类,未命名
+u16 b
+u8  flag
+u32 c
+u32 d
+u8[64] e
+u8  f
+u32 ×10                 // +180..+216
+if version > 0x272A:
+    u8[16]              // +220
+    u8[16]              // +236
+u32 fxCount
+fxCount × {
+    u32 id
+    u16 depIndex
+    string name         // UTF-16 → UTF-8
+}
+u8 envGroupCount
+envGroupCount × {
+    u16 envCount        // 默认 4;仅 version > 0x272C 时读
+    envCount × 88 字节 SSceneEnvInfo
+}
+u32 ×5                  // +300/+304/+308/+312/+316
+if version > 0x272B:
+    u32 ×6              // +276..+296
+u16 skyBoxDepIndex      // 写 +320,指向依赖表
+u32 g                   // +324
+u32 h                   // +328
+```
+
+两个样本可以校验字段起点:
+
+```text
+bf_emeng01_c(4×4 区域):
+04 04 | 00 00 | c4 00 | 20 | ff 80 0c 0c | 25 06 c1 3e
+= 4×4, a=0, b=0x00C4, flag=0x20, color=0x0C0C80FF, f32≈0.377
+
+bc_cf1_c(12×12 区域):
+0c 0c | c6 fd | dd 00 | 20 | ff 80 0c 0c | f8 53 e3 3e
+= 12×12, a=-570, b=221, flag=0x20, color=0x0C0C80FF, f32≈0.444
+```
+
+`a`/`b`/颜色/浮点的具体语义(雾、环境最小/最大值等)还没命名,
+但偏移顺序稳定。
+
+然后:
+
+```text
+regionMask[ceil(gridWidth*gridHeight / 8)]   // 每区域 1 bit
+for each set bit:
+    16 × u32                                  // 区域边界/法线用的数据
+if version > 0x2728:
+    u16 compressedSize
+    zlib 解压 4 * (gridWidth*gridHeight) * 256 字节
+    // 每区域 256 个 u32 的格数据
+```
+
+之后才创建 `CMapRegion` 并拼 `.rgn` 路径:
 
 ```text
 <map目录>/%02d_%02d.rgn
 ```
 
-例如 `bc_cf1_c.map` 对应 `bc_cf1_c/00_00.rgn`。
+`gridWidth/gridHeight` 是区域数,每个区域 16×16 格;例如
+`bc_cf1_c.map` 对应 `bc_cf1_c/00_00.rgn` 等。
 
-## 3. `SSceneEnvGroup` / `SSceneEnvInfo`
-
-每个环境组有若干 `SSceneEnvInfo`(默认 4 个,新版本可读 count):
-
-```text
-u16 count
-count × SSceneEnvInfo
-```
-
-`SSceneEnvInfo` 是 **88 字节**,字段大致:
+### `SSceneEnvInfo`(88 字节)
 
 | 偏移 | 类型 | 含义 |
 |---:|---|---|
@@ -96,79 +170,72 @@ count × SSceneEnvInfo
 | `+24` | u32 | 颜色/参数 |
 | `+28` | u32 | 颜色 |
 | `+32/+36` | f32 | 系数 |
-| `+40` | string ptr | 时间相位名(`nMidnight` / `nMoning` / `nNoon` / `nDusk`) |
+| `+40` | string | 时间相位名(`nMidnight` / `nMoning` / `nNoon` / `nDusk`) |
 | `+44/+48` | u32 | 颜色 |
 | `+52` | f32 | 混合系数 |
-| `+56` | string ptr | 天空纹理(依赖表索引) |
-| `+60` | string ptr | 空/保留 |
-| `+64` | string ptr | 云层纹理(依赖表索引) |
-| `+68` | string ptr | 空/保留 |
+| `+56` | string | 天空纹理(依赖表索引) |
+| `+60` | string | 空/保留 |
+| `+64` | string | 云层纹理(依赖表索引) |
+| `+68` | string | 空/保留 |
 | `+72` | u32 | 颜色 |
 | `+76..+84` | 4×u32/f32 | 其它环境参数 |
 
-旧版本(`version <= 0x272C`)的相位名直接用静态
-`nMidnight` / `nMoning` / `nNoon` / `nDusk`;新版本从 `+40` 读字符串。
-`nMoning` 是引擎里的拼写错误,不是文档写错。
+旧版本(`version <= 0x272C`)的相位名来自静态表 `nMidnight` / `nMoning` /
+`nNoon` / `nDusk`;新版本从 `+40` 读字符串。`nMoning` 是引擎拼写错误,
+不是文档写错。详见 [`../features/skybox.md`](../features/skybox.md)。
 
-`CMapFileScene::OnLoadedEnd` 用 `mapFile + 196` 的 `SSkyBox` 初始化
-`CSkyBox`;`OnCameraSetupEnvironment` 再按当前区域/时间插值
-`SSceneEnvInfo`,加载天空/云层纹理并调用 `SetSkyTexture` / `SetSkyColor`.
-详见 [`../features/skybox.md`](../features/skybox.md)。
+## 4. `LoadTileSetInfo`
 
-## 4. `.rgn` 索引
-
-`.rgn` 开头不是 `CCommonFileHead`,而是一个 chunk 索引:
+这个 chunk 管理“地表贴图/草地贴图/水面贴图 + terrain set 参数”:
 
 ```text
-u32 chunkCount
-chunk[chunkCount]:
-  u8  type
-  u32 offset      绝对文件偏移
-  u32 size
+u16 terrainTexGroupCount
+terrainTexGroupCount × { u16 texCount; u16 tilesPerRow }
+// 贴图按组加载,每组 texCount 张,按 tilesPerRow 分组
+
+u16 a
+u16 b
+u16 grassTexCount
+grassTexCount × { u32 flags; u16 count }
+// 之后是 count 个 tex 依赖索引
+
+if version > 0x2727:
+    u16 waterGroupCount
+    waterGroupCount × {
+        u16 a; u16 b; u16 c        // 6 字节组头
+        u16 count
+        count × 6 字节              // 水面贴图/参数
+    }
+
+if version > 0x2729:
+    // 不从这里读:把依赖表里“水面/地形”那组名字复制到 +448
+
+u32 terrainSetCount
+terrainSetCount × {
+    u8 layerCount
+    u8 propCount
+    propCount × {
+        u32 key                 // "ams" / "ans" / "eft" 一类的 4CC
+        u16 value
+        // 按 key 再读 string / 4CC 数据
+    }
+}
 ```
 
-`CMapRegion::OnReadMainData` 按 `type` 调 `LoadOneChunk`:
+`terrainSet` 是给一块地形挂模型/骨架/特效的“组合单元”;
+键值对里的 `ams/ans/eft` 与依赖表对应,不是文件名内嵌。
 
-| type | Load 函数 | 内容 |
-|---:|---|---|
-| 0 | `LoadFlag` | 区域标志 |
-| 1 | `LoadGridProp` | 格子属性 |
-| 2 | `LoadTerrainHeight` | 地形高度 |
-| 3 | `LoadLogicHeight` | 逻辑高度 |
-| 4 | `LoadDiffuse` | 漫反射/颜色 |
-| 5 | `LoadTexture` | 地表贴图索引 |
-| 6 | `LoadModel` | 区域模型/装饰 |
-| 7 | `LoadSceneLight` | 场景灯 |
-| 8 | `LoadWater` | 水面 |
-| 9 | `LoadRegionEnvInfo` | 区域环境(天空/雾) |
-| 10 | `LoadStaticShadow` | 静态阴影 |
-| 11 | `LoadGrass` | 草地 |
+## 5. 和 `.rgn` / `.sce` 的分工
 
-每个 chunk 的 `offset` 是绝对偏移,`size` 是数据长度;chunk 顺序不固定,
-解析器按索引跳转,不要顺序读。
+- `.map`:依赖表、环境/天空、区域网格、`.rgn` 列表、压缩格数据;
+- `.rgn`:单个 16×16 区域的高度/贴图/模型/水/草/阴影,见 [`rgn.md`](rgn.md);
+- `.sce`:逻辑区域、刷怪、传送、事件、墨水,见 [`sce.md`](sce.md)。
 
-样本 `00_00.rgn` 开头:
+## 6. 解析建议
 
-```text
-0c 00 00 00            chunkCount=12
-00 70 00 00 00 01 00 00 00   type=0 offset=0x70 size=1
-...
-```
-
-即 12 个 chunk,完整覆盖 0..11 类型(空区域只有少量 chunk)。
-
-## 5. 解析建议
-
-1. 先用 `CCommonFileHead` 解析 `.map` 依赖表,把所有 `ams/tex/mtr`
-   路径读出来;
-2. 按 `LoadSceneInfo` 读 `gridWidth/gridHeight`、区域位图、env group;
-3. 对每个有区域的格子拼 `%02d_%02d.rgn`,按 chunk 表解析;
-4. `.rgn` 的 `Load*` 是分段小端,空 chunk 用 `size==0` 跳过;
-5. `.map` 里的 `SSceneEnvInfo` 只管环境/天空,地形/碰撞在 `.rgn`,
-   逻辑区域/刷怪在 `.sce`。
-
-## 6. 现状
-
-本文只标到 `.map` 的头部、环境组和 `.rgn` chunk 表;`Load*` 各 chunk
-的逐字段布局还需要按 `CMapRegion::Load*` 继续补。`.sce` 已经由 Lua
-解析器完整给出,见 [`sce.md`](sce.md)。
+1. 先用 `CCommonFileHead` 解析依赖表,保留 `ams/ans/tex/eft/gfx` 的索引;
+2. 读 `extraSize`,把后续数据当成 chunk 表;
+3. 先读 type 0 的 `gridWidth/gridHeight` 和区域位图,再按位图拼 `.rgn`;
+4. type 0 的 `fxCount/envGroupCount` 之后有大量固定字段,按版本分支;
+5. type 1 的贴图组依赖 `tex` 表,terrain set 依赖 `ams/ans/eft` 表;
+6. `.rgn` 的 chunk 读取不要用 `size` 限界,按字段读到段尾。
