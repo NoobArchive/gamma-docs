@@ -317,6 +317,9 @@ Win32 侧要分开看:
 > `res.fsj.mqgamer.com` 现在已经是用户自己的服务,这里只用来证明
 > “该主机只开 HTTP”,不是妙趣 2017 年的原始内容。
 
+> 261206： 我 vps 忘续费了，卧槽
+> res.fsj.mqgamer.com & fsj.mqgamer.com 暂时下线
+
 所以:
 
 - 手游更新器/资源站至少保留一个 `http://` 入口;
