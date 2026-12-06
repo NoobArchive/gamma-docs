@@ -113,3 +113,39 @@ http%A3%F2%F2res.fsj.mqgamer.com%F2fenshuajiang%F2data%F2config%F2<hash>.r
 `gammaray unpack <cache>` 会自动识别这种目录,展开到临时 assets 视图后
 按 filelist 解包;`--base <APK assets>` 可先铺基础资源再叠加缓存。
 缓存可能只包含热更新文件,缺少的包会写进 `_unsupported.txt`。
+
+## 6. 不打包,直接放原始文件
+
+可以,而且引擎的包查找不是“白名单”。关键代码:
+
+- `CPackageMgr::ReadFileList`:
+  - 从 `version.inf` 的 `[Data] Version` 拼出
+    `filelist_<Version>.r`;
+  - 如果这个 filelist **不存在/没有包分片行**,它会退回到
+    `CAndroidApp::GetPackagePath()` + `unzOpen`,枚举 APK `assets/`
+    里的所有条目,直接建立文件集合。
+- `CFileReader::CheckLocalBuffer`:
+  - 先 `ReadFromDisk`(本地缓存/磁盘);
+  - 再把 `.z` 改成 `.r` 走 `ReadResourcePackageFile`;
+  - 所以磁盘上的散文件在包之前就会被看到。
+- `CPackageMgr::GetFileContext` / `HasFile` 只负责把逻辑路径映射到
+  `CFileContext`;未映射的路径仍可走磁盘/资源枚举。
+- `CGammaFileMgr::IsInFileList` 只是查询 filelist,不是加载前的
+  “禁止访问”检查。
+
+实践上:
+
+1. 保留一个 `filelist_<Data.Version>.r`,名字必须和 `version.inf` 的
+   `[Data] Version` 完全一致;内容可以是最小/空表(有效 `.r` + TSV
+   表头),也可以直接删掉让引擎枚举 `assets/`;
+2. 把预处理后的原始文件按逻辑路径放进 `assets/`,例如
+   `assets/misc/ShellClientLua/...`、`assets/config/...`;
+3. 不要为这些原始文件再写一条“指向不存在分片”的 filelist 行;
+   指向缺失 `.r` 的行会让 `GetFileBuff` 走包加载并失败;
+4. `CAppUpdateMgr` 仍可能用 filelist 做版本/完整性检查;如果它报
+   `filelistfailed`,保留一个合法的空 filelist,或让服务端不下发
+   资源更新。
+
+`ReadPackFirst` 是古域2 端游字段,手游不读;当前路径是
+“本地缓存/磁盘 → `.r` 包”,不是“包优先”。但不同版本可能调整顺序,
+以 `CFileReader::CheckLocalBuffer` 的实际代码为准。

@@ -45,7 +45,8 @@ D:\16a_fenshuajiang\src\engine\cpp\src\GammaKernel\Shader/skybox.inl
 
 ## 3. `SSceneEnvInfo`(88 字节)
 
-从 `SSceneEnvInfo::Ctor` / `InterpolateRegionEnv` 能确认的字段:
+从 `SSceneEnvInfo::Ctor` / `InterpolateRegionEnv` / `LoadSceneInfo`
+能确认的字段:
 
 | 偏移 | 类型 | 含义 |
 |---:|---|---|
@@ -53,20 +54,53 @@ D:\16a_fenshuajiang\src\engine\cpp\src\GammaKernel\Shader/skybox.inl
 | `+12` | u32 | 颜色 1 |
 | `+16` | u32 | 颜色 2 |
 | `+20` | f32 | 强度/系数 |
+| `+24` | u32 | 颜色/参数 |
 | `+28` | u32 | 颜色 3 |
 | `+32/+36` | f32 | 两个系数 |
+| `+40` | string | 时间相位名(新地图) |
 | `+44/+48` | u32 | 颜色 4/5 |
 | `+52` | f32 | 混合系数 |
-| `+56/+60/+64/+68` | 4×string | **天空盒/云层纹理资源名** |
+| `+56` | string | **天空纹理**(依赖表索引) |
+| `+60` | string | 空/保留 |
+| `+64` | string | **云层纹理**(依赖表索引) |
+| `+68` | string | 空/保留 |
 | `+72` | u32 | 颜色 6 |
-| `+76..+84` | 3×f32 | 其它环境系数 |
+| `+76..+84` | 4×u32/f32 | 其它环境系数 |
 
-`+56..+68` 这四个字符串就是 `OnCameraSetupEnvironment` 里加载的 4 张
-天空纹理;`SetSkyTexture` 把它们分成两组(各带一个 factor)送给
-`CSkyRenderable`。
+**不是四个文件,而是“时间相位 × 两层”**:一个 `SSceneEnvGroup` 默认有
+4 个 `SSceneEnvInfo`,旧地图的相位名直接来自静态表:
+
+```text
+nMidnight
+nMoning      // 引擎里的拼写错误,实际是 Morning
+nNoon
+nDusk
+```
+
+`LoadSceneInfo` 对每个 `SSceneEnvInfo` 只填 **两个**纹理索引:
+`+56` 天空、`+64` 云层;`+60/+68` 保持空。`OnCameraSetupEnvironment`
+再把它们作为两组 `SetSkyTexture(pair0, factor0, pair1, factor1)` 送给
+`CSkyRenderable`。所以一个完整天空组最多是 **4 相位 × 2 层 = 8 张**
+纹理,不是固定 4 张;实际地图可以只配其中一两张。
 
 `SSkyBox` 的 56 字节则包含天空盒本身的旋转/颜色/开关等参数;
 `ResetSkyBox` 会把它复制到 `CSkyRenderable+88..+140`。
+
+## 4. 球形天空,不是六面 cube
+
+`CSkyRenderable::BuildSkyMesh` / `BuildSphere` 生成的是**球面/天空穹顶**
+(`SVertexSkyBox`),不是 Minecraft 那种六面 cube。纹理是 2D 天空/云层
+贴图,按球面 UV 采样;`skybox.inl` 是它的 shader。
+
+所以布局思路和 OptiFine 的 6 面自定义天空不同:
+
+- 不需要 `up/down/east/west/north/south` 六张图;
+- 每个时间相位准备一张天空图 + 一张云层图(可留空);
+- 引擎按当前 `TimeOfLogicDay` 在 4 个相位之间插值颜色/亮度;
+- 云层是单独一层,可以有自己的颜色/透明度/滚动。
+
+Minecraft 的六面 cube 若要移植,需要把六面烘焙成球面/等距柱状纹理,
+或者改 shader/网格,不能直接按六个文件名塞进去。
 
 ## 4. 为什么当前包看不到天空盒
 
