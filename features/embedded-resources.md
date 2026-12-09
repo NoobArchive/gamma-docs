@@ -134,7 +134,83 @@ assets-embed/guyu2_pe_icons/
   icon_*.dib           // 原始 RT_ICON 数据
 ```
 
-## 4. 复核脚本思路
+## 4. `CCommonFileHead` 内嵌资源扫描结果
+
+结论:**没有找到**。
+
+扫描范围:
+
+- `旧版本/` 里 1.1.6.6 / 1.1.6.8 / 1.1.6.10 / 1.1.7.1 / 1.1.16.1 /
+  1.1.19 / 1.1.20 / 1.1.24 / 1.2.3 / 1.3.0.1 / 1.3.2 的
+  `libShellClient.so`(armeabi + armeabi-v7a);
+- 1.3.3、爆彩童话、全民猎妖、雷霆射击、贪吃蛇乐园、snake、
+  `areallycursedaarch64remake` 的 `libShellClient.so`;
+- 古域2 的 `ShellClient.exe` 和 `Gamma*.dll`。
+
+判定条件:
+
+```text
+type in tex\0 / ams\0 / ans\0 / anf\0 / mtr\0 / gui\0 /
+        eft\0 / map\0 / gfx\0 / font\0 / sce\0 / rgn\0 / eqp\0
+0x2400 <= version <= 0x2900
+depCount <= 64
+每个 dep: tag + nameCount + UTF-16 名字表
+dep 之后 u32 extraSize 且 extraSize <= 剩余文件
+```
+
+全部未命中。也就是说:
+
+- 这些 native 二进制里没有完整的 `.gui` / `.tex` / `.ams` 资源;
+- 游戏资源仍然来自 `assets/*.r`、`assets/config/...`、`data/*.pkg`;
+- 前面提到的 3 个 JPEG 和 shader 块是**裸数组**,不是 `CCommonFileHead`。
+
+## 5. 全民猎妖的更新界面:硬编码,不是 `.gui`
+
+全民猎妖 0.0.45.1 的 `libShellClient.so` 没有使用外部 `.gui` 做更新界面;
+它是 `CLoadingUI` 手写的 2D 渲染。
+
+关键符号:
+
+| 符号 | 地址 | 作用 |
+|---|---:|---|
+| `CLoadingUI::CLoadingUI` | `0x1CD9C8` | 加载纹理/字体/字符串 |
+| `CLoadingUI::Render` | `0x1CC218` | 手动画全屏、进度条、百分比、状态文字 |
+| `CLoadingUI::SetProgress` | `0x1CD814` | 更新进度与状态文本 |
+| `CLoadingUI::OnLoadingMsg` | `0x1CBFBC` | 切换 loading 状态 |
+| `CGameAppClient::CreateLoadinUI` | `0x1C815C` | `new CLoadingUI` |
+| `CGameAppClient::GetLogoImageInfo` | `0x1C83C8` | 读 `logo%d.jpg` / `logo%d.inf` |
+
+`CLoadingUI` 构造函数从 `EtcPath` 拼出 5 张纹理:
+
+```text
+loading_0.tex
+loading_2.tex
+loading_3.tex
+loading_4.tex
+loading_1.tex
+```
+
+这些文件在 APK 的 `assets/etc/` 下,是外部资源;不是内嵌字节数组。
+更新文字来自 `CGameAppClient::GetString("update"/"quit"/"checkversion"/
+"updateapp"/"extractres"/"updateres"/"loadingres" ...)`,进度文字是
+`Render` 里直接 `sprintf("%.2f%%")`。
+
+`Render` 里可以看到:
+
+- `RenderNormalRect` 画黑色全屏背景;
+- `RenderNormalRect` 画进度条底/进度条;
+- `CSmthFont::DrawText` 画状态文字、百分比、按钮文字;
+- `RenderNormalRect` 画按钮。
+
+没有 `CGWnd::CreateFromRes`、没有 `.gui` 文件名、没有 GUI 资源加载。
+所以“更新界面没有外部 `.gui`”不是资源丢失,而是这个项目把更新 UI
+写成了 native `CLoadingUI`。
+
+> 注意:`assets/etc` 里的 `loading_*.tex` 仍然是普通 `.tex`,
+> 和 `gui/cfg/loading.gui`(游戏内 loading)不是同一个东西。
+> `GUIResPath gui/cfg/` 那串配置是正常的游戏 UI 路径,不参与更新界面。
+
+## 6. 复核脚本思路
 
 ```python
 # JPEG
