@@ -29,8 +29,8 @@ nID	sString	nChatFilter	nRoleFilter	nNameFilter	nMailFilter
 | 值 | 含义 |
 |---:|---|
 | `0` | 该场景不启用 |
-| `1` | **子串匹配**:出现即替换/拒绝 |
-| `2` | **整串匹配**:只有输入与词条完全相等才替换/拒绝 |
+| `1` | **子串匹配**:出现即拒绝 |
+| `2` | **整串匹配**:只有输入与词条完全相等才拒绝 |
 
 样本 11 条的分布:
 
@@ -108,8 +108,3 @@ Lua 侧的实际调用:
 - `CheckString` 只判断“是否存在”,不会告诉你命中了哪一条;运营排查需要
   在服务端另做记录。
 
-## 5. 与 `appstring.txt` 的关系
-
-`appstring.txt` 里的 `invalidsignature` 等是**更新/校验提示文本**,与
-`ultra_say_filter.txt` 无关。两者都由 `CAppUpdateMgr` / `CUSFilter` 在启动
-阶段读取,但用途分别是 UI 文案和输入过滤。

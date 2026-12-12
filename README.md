@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://fsj.mqgamer.com">
     <picture>
-      <img src="docres/seaborngamma-bg-261120.webp" alt="temp，实际图标和字体非图中所示">
+      <img src="docres/gamma-seaborn.webp" alt="差不多定下的logo设计...">
     </picture>
   </a>
 </p>
