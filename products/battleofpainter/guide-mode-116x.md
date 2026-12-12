@@ -5,18 +5,22 @@
 - `1.1.6.6` / `1.1.6.8` / `1.1.6.10` 三个一测包用的是**同一份**
   5235 字节 `config/guide.xml`,md5
   `f5cd611ff46324815e471d14ed808cec`;
-- 这套旧教程不是草稿:`libShellClient.so` 里完整编译了
-  `CGuideMgr`、`CLockWnd`、`CSkipGuideWnd`,以及 20 种 `guide.xml` 指令;
+- 这套旧教程代码在 `libShellClient.so` 里完整编译了
+  `CGuideMgr`、`CLockWnd`、`CSkipGuideWnd`,以及 20 种 `guide.xml`
+  指令,但 **1.1.6.x 发布版没有把它接进实际流程**:
+  `CGuideMgr` 构造函数/`Start` 只有 vtable/relocation 引用,
+  没有找到实例化或调用点;
 - 旧教程的 UI 也没有在 1.1.6.x 被删:
   `fsj_lockwindow.gui` / `hand.gui` / `fsj_tiaoguozhiyin.gui` /
   `duibai_duihuakuang.gui` 都在包里,并且被 `CGuideMgr::Start` /
-  `CreatePlayer1` 直接引用;
-- 1.1.6.x 同时存在一张更简单的“新手指引图”:
+  `CreatePlayer1` 直接引用——但这是“死代码里的引用”;
+- 1.1.6.x 实际能用的“新手指引”是更简单的:
   `CHelpWnd` + `gui/tex/xinshouzhiyin.tex`(1024×1024),
-  由主菜单 `B_wenhao` 打开;
-- `1.1.7.1` 把旧教程整套重写:旧 `guide.xml` 指令、旧 UI 引用、
-  旧对话文本全部消失,换成新的 `CGuideWnd` +
-  `fsj_xinshouzhiyin_duihua.gui` 和 2855 字节的新 `guide.xml`;
+  主菜单 `B_wenhao` 打开;**设置页 `B_xinshouyindao` 也被接到了
+  同一个 `CHelpWnd`,而不是 `CGuideMgr`**(见 §5.1);
+- `1.1.7.1` 把旧教程代码/旧 UI/旧对话文本删除或弃用,换成真正接线的
+  `CGuideWnd` + `fsj_xinshouzhiyin_duihua.gui` 和 2855 字节的新
+  `guide.xml`;
 - `1.1.16.1` / `1.1.19` 再把流程扩成 3 个敌人、全屏特效、
   `CreatePlayAndMove` 等,但已经不是 1.1.6.x 的旧系统。
 
@@ -191,9 +195,9 @@ gui/tex/xinshouzhiyin.tex
 - 实际玩家最容易看到的是 `B_wenhao` 的四格图;
 - 旧 `CGuideMgr` 仍在包里;设置页代码仍绑定 `B_xinshouyindao`,
   但该按钮在发布版 GUI 里被放到了画布外,实际不可见/不可点(见下);
-- `EnterRoom` 里还有 `+632` 的 guide flag:置位时会把“进房间”
-  重定向到教程,说明服务端/流程也可以自动触发;客户端静态代码里
-  没有找到明确的置位点。
+- `EnterRoom` 里还有 `+632` 的 guide flag:置位时会调用
+  `CGameStart` 的显示接口,实际也是 `CHelpWnd`,不是 `CGuideMgr`;
+  客户端静态代码里没有找到明确的置位点。
 
 ### 5.1 `B_xinshouyindao` 为什么看不见
 
@@ -216,8 +220,11 @@ gui/tex/xinshouzhiyin.tex
 ```text
 控件存在 -> GetDlgChild 能拿到
 按钮不可见 -> 玩家点不到
-OnMsgDispatch 的分支仍在 -> 只要能被点击，教程仍会启动
+OnMsgDispatch 的分支仍在 -> 点下去打开的是 CHelpWnd 简单指引图
 ```
+
+这就是实测现象:**把 `B_xinshouyindao` 移回画布内、点它,看到的是
+四格“新手引导”图,而不是 `guide.xml` 教程。**
 
 设置页里同类的还有音乐/音效开关(`B_yinyue` x=476000,
 `B_yinxiao` x=745000)等;实际截图只剩按钮位置/账号,和这个
@@ -227,6 +234,37 @@ OnMsgDispatch 的分支仍在 -> 只要能被点击，教程仍会启动
 `(754000,456)`,但 1.1.7.1 的 `libShellClient.so` 已经不再
 包含 `B_xinshouyindao` 字符串;此时它不光是隐藏,而是彻底
 变成死控件。
+
+### 5.2 `StartGuide` 实际打开的是 `CHelpWnd`
+
+`CGameAppClient::StartGuide` 不是 `CGuideMgr::Start` 的包装,
+而是:
+
+```text
+CGameAppClient + 178  -> CGameStart*
+CGameStart + 116      -> CHelpWnd*
+CHelpWnd->vtable+196  -> 显示接口
+```
+
+`CGameStart` 构造函数里 `+116` 正好就是 `CHelpWnd*`:
+
+```cpp
+v9 = new CHelpWnd();
+*((_DWORD *)this + 29) = v9;   // +116
+```
+
+所以 `B_xinshouyindao -> StartGuide -> CHelpWnd` 是完全接通的;
+真正没接线的是旧教程:
+
+- `CGuideMgr::CGuideMgr` 只有 vtable/relocation 引用,
+  没有代码 `new CGuideMgr` / 构造调用;
+- `CGuideMgr::Start` 同样只有 relocation 引用;
+- `guide.xml` 仅在 `CGuideMgr::Start` 里被加载,所以它不会被读;
+- `CHelpWnd` 才是 1.1.6.x 实际的新手指引。
+
+也就是说,1.1.6.x 的 `guide.xml` 复杂教程是**完整编译但未接线**的
+开发期遗留;发布版把 `StartGuide` 这个入口改成了打开 `CHelpWnd`。
+这正好对应“发布前被简单指引图取代”。
 
 ## 6. 1.1.7.1 的重写
 
@@ -270,11 +308,13 @@ Judge1/2/3”旧流程。
 
 ## 7. 结论
 
-- 1.1.6.x 的教程系统**已经实现**,不是只停留在策划案;
+- 1.1.6.x 的旧教程**代码完整**,但发布版**没有接线**:
+  `CGuideMgr` 没有实例化,`guide.xml` 不会被加载;
 - 它比 1.1.7.1 的正式教程更复杂:28 段对话、15 次脚本移动、
   4 方向节奏线、攻防两段 `Step4`、5 个判定跳转;
-- 旧 UI 在 1.1.6.x 包内**没有被删**;真正被替换/删除的是
-  1.1.7.1 之后;
-- 1.1.6.x 的“简单指引图”是主菜单 `CHelpWnd` 的四格图,
-  与交互教程并存;旧教程的 `B_xinshouyindao` 按钮仍被代码绑定,
-  但在 GUI 里位于画布外,实际不可见,自然也无法从界面进入。
+- 旧 UI 在 1.1.6.x 包内**没有被删**,但只被死代码 `CGuideMgr` 引用;
+- 1.1.6.x 实际的新手指引是 `CHelpWnd` 四格图;
+  `B_xinshouyindao` 按钮虽然被放到画布外,但即使移回来,
+  它调用的 `StartGuide` 也只是再打开 `CHelpWnd`,不会进入旧教程;
+- 旧教程唯一可行的启动方式是 native 侧手动构造 `CGuideMgr` 并调
+  `Start`,仅改 `.gui` 无法触发。

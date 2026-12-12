@@ -7,7 +7,8 @@
 
 - `1.1.6.6 / 1.1.6.8 / 1.1.6.10`:旧 `CGuideMgr` + 5235 B `guide.xml`,
   20 种指令,`CLockWnd` / `CSkipGuideWnd` / `hand.gui` /
-  `duibai_duihuakuang.gui`,见 116x 文档;
+  `duibai_duihuakuang.gui`,但发布版**没有接线**;实际只跑
+  `CHelpWnd` 四格图,见 116x 文档;
 - `1.1.7.1`:重写为 2855 B `guide.xml`,11 种指令,
   `CDialogWnd` + `fsj_xinshouzhiyin_duihua.gui`;
 - `1.1.16.1`:初始领地转向/拓展,加入 `PlayWndEffect` /

@@ -78,7 +78,7 @@ if (target == B_denglu) {
 ```text
 W_lipinma      rect=(542, 243, 300, 27)   礼包码输入
 E_id           rect=(572, 274, 236, 34)   账号 ID/文本显示
-B_xinshouyindao 启动新手引导(发布版 GUI 中 x=754000,在画布外,实际不可见/不可点)
+B_xinshouyindao 打开新手引导(实际是 StartGuide -> CHelpWnd 四格图,不是 guide.xml;GUI x=754000 隐藏)
 B_yaogan / B_huadong  摇杆/滑动开关
 B_yinyue / B_yinxiao  音乐/音效开关
 ```
