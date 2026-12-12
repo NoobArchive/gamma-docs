@@ -189,10 +189,44 @@ gui/tex/xinshouzhiyin.tex
 1.1.6.x 里两者并存,所以“简单指引图取代教程”更准确的说法是:
 
 - 实际玩家最容易看到的是 `B_wenhao` 的四格图;
-- 旧 `CGuideMgr` 仍在包里,可通过设置页 `B_xinshouyindao` 手动启动;
+- 旧 `CGuideMgr` 仍在包里;设置页代码仍绑定 `B_xinshouyindao`,
+  但该按钮在发布版 GUI 里被放到了画布外,实际不可见/不可点(见下);
 - `EnterRoom` 里还有 `+632` 的 guide flag:置位时会把“进房间”
   重定向到教程,说明服务端/流程也可以自动触发;客户端静态代码里
   没有找到明确的置位点。
+
+### 5.1 `B_xinshouyindao` 为什么看不见
+
+设置页 GUI 是 `gui/cfg/fsj_shezhi.gui`。`CSettingWnd::OnCreated`
+仍然会 `GetDlgChild("B_xinshouyindao")`, `OnMsgDispatch` 也仍然
+会在该按钮被点击时调用 `CGameAppClient::StartGuide`;但按钮本身
+在 `.gui` 里的矩形是:
+
+```text
+1.1.6.6     B_xinshouyindao rect=(754000, 456, 162, 62)
+1.1.6.8     B_xinshouyindao rect=(754000, 456, 162, 62)
+1.1.6.10    B_xinshouyindao rect=(754000, 456, 162, 62)
+1.1.7.1     B_xinshouyindao rect=(754000, 456, 162, 62)
+```
+
+布局画布是 `1280×720`,`x=754000` 远在画布外。它不是被代码
+`SetVisible(false)` 隐藏,而是被**放在画布外的隐藏位置**;
+所以:
+
+```text
+控件存在 -> GetDlgChild 能拿到
+按钮不可见 -> 玩家点不到
+OnMsgDispatch 的分支仍在 -> 只要能被点击，教程仍会启动
+```
+
+设置页里同类的还有音乐/音效开关(`B_yinyue` x=476000,
+`B_yinxiao` x=745000)等;实际截图只剩按钮位置/账号,和这个
+“画布外停放”的做法一致。
+
+1.1.7.1 的 `fsj_shezhi.gui` 里 `B_xinshouyindao` 仍是
+`(754000,456)`,但 1.1.7.1 的 `libShellClient.so` 已经不再
+包含 `B_xinshouyindao` 字符串;此时它不光是隐藏,而是彻底
+变成死控件。
 
 ## 6. 1.1.7.1 的重写
 
@@ -208,7 +242,7 @@ gui/tex/xinshouzhiyin.tex
 | 倒计时 | `CLockWnd` | `Countdown` 仅解析属性 |
 | 判定 | `Judge1/2/3` 看领地格 | `JudgeDialog` 看命中率/长按/点击次数 |
 | 新手图 | `CHelpWnd` + `xinshouzhiyin.tex` | 删除 |
-| 手动入口 | 设置页 `B_xinshouyindao` | 字符串已不存在 |
+| 手动入口 | 设置页 `B_xinshouyindao`(GUI 中在画布外,实际不可见) | 字符串已不存在 |
 
 1.1.7.1 的 `CGuideMgr::Start` 日志是
 `------------ Start Guide ------------`,
@@ -242,5 +276,5 @@ Judge1/2/3”旧流程。
 - 旧 UI 在 1.1.6.x 包内**没有被删**;真正被替换/删除的是
   1.1.7.1 之后;
 - 1.1.6.x 的“简单指引图”是主菜单 `CHelpWnd` 的四格图,
-  与交互教程并存;旧教程可通过设置页 `B_xinshouyindao` 手动进入,
-  自动触发则依赖 `EnterRoom` 的 guide flag/服务端流程。
+  与交互教程并存;旧教程的 `B_xinshouyindao` 按钮仍被代码绑定,
+  但在 GUI 里位于画布外,实际不可见,自然也无法从界面进入。
