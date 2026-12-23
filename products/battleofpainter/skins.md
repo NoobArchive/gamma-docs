@@ -116,7 +116,17 @@ p_034, p_035, p_036, p_037, p_039, p_046
 
 > `dName` 仍是本地化字典的权威名字来源;`id` 只是稳定标识,不替代 `key`。
 
-## 5. 用法
+## 5. 动画
+
+stub
+
+官方皮肤动画通常有：bind, fly_die, rb1, run_w, sprint, stand, stand1, stand_rest1
+
+调研动画的对应方式
+
+注意到另一位用户尝试为粉刷匠创作新皮肤时还加入了kill_celebration 和 skill_cast 动画，没有bind，但官方皮肤动画中并没有 kill_celebration 和 skill_cast，算是预留？
+
+## 6. 用法
 
 ```powershell
 python gamma_formats.py skins config/resource/equip.txt `
