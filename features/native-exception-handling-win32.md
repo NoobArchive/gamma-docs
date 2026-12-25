@@ -47,8 +47,8 @@ minidump 和 dbghelp 符号栈都是真实存在的；但它同样不是 async-s
 ```
 
 `[app+0xF8]` 保存 `SetUnhandledExceptionFilter` 返回的旧 filter；过滤器函数本体在
-`ShellClient.exe` `0x40E500`。此时初始化已进行到应用对象/日志/网络配置附近；
-在此之前发生的崩溃仍可能没有自定义 dump。
+`ShellClient.exe` `0x40E500`（IDB 中命名为 `TopLevelExceptionFilter`）。此时初始化
+已进行到应用对象/日志/网络配置附近；在此之前发生的崩溃仍可能没有自定义 dump。
 
 另外两处 `SetUnhandledExceptionFilter` 调用（`0x96633E`、`0x9663C8`）来自
 MSVC CRT（VS2005 / MSVCR80）的 security cookie 失败路径和 C++ 异常过滤器，
@@ -96,8 +96,9 @@ MSVC CRT（VS2005 / MSVCR80）的 security cookie 失败路径和 C++ 异常过�
    （字符串见 `0x9D8BBC`、`0x9F0CAB`）：为真时 `MiniDumpWithFullMemory`，否则普通
    minidump。
 
-4. 生成 `.grd` 文件：以 `%s.grd`（`0x9D8D5C`）路径打开 `std::ofstream`，写入一段
-   崩溃上下文/状态字符串后 `flush`/`close`。
+4. 当 `sub_91A4A0(...)` 返回真时，还会生成 `.grd` 文件：以 `%s.grd`（`0x9D8D5C`）
+   路径打开 `std::ofstream`，写入一段崩溃上下文/状态字符串后 `flush`/`close`；
+   条件不满足时跳过此步。
 5. 若 `[app+0x30C02] == 0`，拼出 `%sShellClient.exe`（`0x9D8D6C`）作为可执行路径，
    用 `CreateProcessW`（IAT `0x9D2B88`）启动一个新进程，命令行末尾仍是上面构造的
    `dump` 参数串；失败时 `printf` 打印 `GetLastError`。子进程入口附近
@@ -180,7 +181,7 @@ MSVC CRT（VS2005 / MSVCR80）的 security cookie 失败路径和 C++ 异常过�
 | `0x13150` | `0x10013150` | `Gamma::GetStack` | 抓调用栈 |
 | `0x13170` | `0x10013170` | `Gamma::PrintStack(ushort,int,ostream&)` | 抓栈并打印到流（与 Android `0x27d444` 对应） |
 | `0x131C0` | `0x100131C0` | `Gamma::PrintStack(void**,uint,int,ostream&)` | 打印 `[addr]symbol:line` |
-| `0x13390` | `0x10013390` | `Gamma::PrintStack2File` | 打印 `symbol()` 到 `FILE*` |
+| `0x13390` | `0x10013390` | `Gamma::PrintStack2File` | 打印 `symbol()[0x地址]` 到 `FILE*` |
 | `0x134C0` | `0x100134C0` | `Gamma::GammaException` | 格式化错误/写日志/弹窗 |
 
 实现要点：
