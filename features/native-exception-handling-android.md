@@ -1,4 +1,4 @@
-# Native 异常处理
+# Native 异常处理 (Android)
 
 > 适用对象：Gamma ShellClient native 代码（`libShellClient.so`，非 Lua 层）。
 > 主要结论来自《粉刷匠大作战》v1.3.3.4.7（`libShellClient.so` build-id
@@ -329,7 +329,7 @@ Java/第三方 SDK 实现，不是本章讨论的 native 异常处理链路。
 
 ---
 
-## 7. 现场日志示例（2018 年旧版 / Android 4-7）
+## 7. 现场日志示例（2018 年 v1.3.2.4 / MuMu Android 4.4）
 
 以下为历史日志（当时 `libcorkscrew` 可用），保留了 `GammaException` 与 SIGABRT
 处理器的完整输出，可用来对照上面的流程。
