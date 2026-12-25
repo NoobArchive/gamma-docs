@@ -4,6 +4,7 @@
 > 主要结论来自《粉刷匠大作战》v1.3.3.4.7（`libShellClient.so` build-id
 > `4f02bab4278c9b6884d3b43259a6e6f854843caf`）。
 > 崩溃隐患清单见 [`../products/battleofpainter/crash-hazards.md`](../products/battleofpainter/crash-hazards.md)。
+> Windows 原生版（古域2）对照见 [`native-exception-handling-win32.md`](native-exception-handling-win32.md)。
 
 ## 1. 结论摘要
 
@@ -162,8 +163,12 @@ debuggerd/某些设备上的递归信号问题，也可能只是未完成的调�
    `Cur Stack:2037253444`（`0x796e0544`）就是栈地址，不是调用栈，也不是 core 文件。
 4. 调用 `Gamma::PrintStack(2048, 353, GetLogStream())`（`0x27d444`）：
    - `operator new[](4 * 2048)`；
-   - `CGammaDebug::GetStack`（`0x26a198`）用 `unwind_backtrace` /
-     `get_backtrace_symbols` 抓帧并过滤；
+   - `CGammaDebug` 构造时从 `libcorkscrew.so` 取 `unwind_backtrace` /
+     `get_backtrace_symbols` / `free_backtrace_symbols` 三个函数指针；
+     `CGammaDebug::GetStack`（`0x26a198`）先检查 `unwind_backtrace != NULL`，
+     然后**扫描栈内存中的候选地址**，对每个候选地址调用
+     `get_backtrace_symbols(frame, 1, symbol)` 判断是否保留（并不是真正的
+     unwind 回溯）；
    - 逐帧输出 `[0xADDR]符号名`；第一帧后附加 `:353`（`353` 是 `SigHandler`
      传入的伪行号，不是实际源码行）。
 5. `Gamma::RaiseSignal(9)` = `raise(SIGKILL)` 结束进程。
@@ -409,3 +414,133 @@ Java/第三方 SDK 实现，不是本章讨论的 native 异常处理链路。
 >   `CBaseApp::SigHandler`；首帧后的 `:353` 是传给 `PrintStack` 的伪行号。
 > - 1.3.3 上如果 `libcorkscrew.so` 不可用，`[0x...]符号` 这些行都为空；
 >   如果触发的是 SIGSEGV，连 `recv signal 11` 都不会出现。
+
+---
+
+## 8. `CGameAppClient_Err_*.log`、`Position Not Line` 与 ANR 的关系
+
+`CGameAppClient_Err_*.log` **不是** native 崩溃日志，也不是 ANR/系统 trace；
+它只接收代码里**显式写入 `Gamma::GetErrStream()`** 的内容：
+
+- `CPlayer::OnSetPosition`（`0x343488`）发现远程玩家位置与当前轨迹线状态不一致时，
+  会打印 `Position Not Line : <cur> : <to> : <from> : <speed>` 并 `PrintStack`
+  到 ErrStream（`0x34357E` 附近）；
+- `Gamma::CreateGraphic` 等引擎错误分支会先 `PrintStack(256, line, GetErrStream())`
+  再走 `GammaException`（正常日志流）；
+- 其他 `PrintStack(..., GetErrStream())` / `ErrLog` 调用点同理。
+
+因此：
+
+- **ANR 本身不会写任何应用日志**。ANR 是 Android `ActivityManager`/watchdog 发现主线程
+  长时间无响应（输入/广播/服务超时）后杀进程；此时 native 主线程可能卡在死循环
+  （例如 `#1` 解析 `nCells==1` + 方向 0 的循环 `0x3891AA`）、死锁、长耗时批量操作
+  或阻塞 I/O；还没有走到任何错误打印路径，`_Err` 为空是正常的。
+- MuMu 上能看到大量 `Position Not Line`，是因为当时测试的服务端/客户端状态
+  （如 Re0 早年 A1 的 `#4` 轨迹回放、迟到者/重连者线不同步等）确实触发了该同步警告；
+  它和 ANR 只是**同时出现**，不是 ANR 的前置信号。新服务端不再产生这类位置同步
+  告警时，真机 `_Err` 为空并不是运气问题。
+- 反过来，**不能用 `_Err` 是否为空判断有没有崩溃/ANR**：
+  - SIGSEGV 不经过 `SigHandler`，也不会写 Err；
+  - 被接管的 SIGABRT/SIGILL 写的是正常日志流（`recv signal`），backtrace 在
+    `libcorkscrew` 缺失时为空；
+  - 启动早期（日志文件配置前）崩溃可能没有日志文件；
+  - 真正的 ANR 现场在系统侧：`/data/anr/`（root 通常也受限）、`adb bugreport`、
+    logcat 里的 `ANR in ...` / `Input dispatching timed out`，或自建 watchdog。
+- 另外，大量 `Position Not Line` 每条都伴随 `PrintStack`/写盘，在 MuMu 上可能把
+  主线程拖慢，进一步诱发 ANR；但这属于日志放大，不是 ANR 的根因。
+
+---
+
+## 9. MuMu / Houdini 下只有一条 `#00 pc ... [anon:Mem_0x20000000]` 的 tombstone
+
+实测摘录（MuMu，Android 12 / Intel Houdini）：
+
+```text
+signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0
+Cause: null pointer dereference
+    eax de3a4600  ebx ca9e6950  ecx ca9e6954  edx 00000000
+    edi 055b8c65  esi 00000000
+    ebp cb522000  esp ca9e6940  eip 0d80684a
+backtrace:
+      #00 pc 004e284a  [anon:Mem_0x20000000]
+```
+
+解读：
+
+1. `fault addr 0x0` 且 `edx=0`、`esi=0`，是典型的空指针解引用；按 1.3.3 行为
+   `SIGSEGV` 未接入 Gamma handler，所以应用日志里没有 `recv signal 11`。
+2. `libShellClient.so` 是 ARM32 代码，MuMu 用 Intel Houdini 把 ARM 指令翻译到
+   x86 可执行缓存；tombstone 的 `eip=0d80684a` / `#00 pc 004e284a` 落在
+   **翻译缓存/匿名可执行映射**（`[anon:Mem_0x20000000]` 这类），而不是
+   `libShellClient.so` 映射段内。系统 unwinder 也不能穿过 Houdini 的翻译帧，
+   所以 backtrace 只有一条。
+3. 寄存器里的 `edi=055b8c65`（奇数 = Thumb 位）很可能是 guest 的代码地址
+   （`libShellClient.so` 中的返回地址/函数地址）；`esp=ca9e6940` 附近的栈内存
+   也常残留 guest 返回地址。要符号化需要完整 tombstone 的 `memory map`：
+   - 找 `libShellClient.so` 的 `base`（该模块某段 `start - file_offset`）；
+   - `offset = (guest_addr - base) & ~1`；
+   - 对 `edi` 及 `memory near esp/ebp` 中的 4 字节小端字，筛出落在
+     `[base, base + 0x55b000)` 且为奇数的值，换算成偏移再查 IDB；
+   - Re0 的 `_agent-sandbox-network/_crash/parse_tb.py` 就是这套启发式，
+     例如旧 tombstone 里 `edi=054b28c9`、base=`05174000` → 偏移 `0x33e8c9`
+     （`CManor::RemoveLinesByPlayer`）。
+   本次摘录没有 maps/base，无法精确还原 `edi` 对应函数；需要完整 tombstone 才能定位。
+4. 在真 ARM 设备上，`#00 pc` 通常直接落在 `libShellClient.so` 映射内（Thumb 地址
+   需清 bit0），可直接对 IDB 查地址；但若崩溃发生在栈帧/堆对象已损坏的位置，
+   unwind 也可能只有 1～2 帧。
+
+---
+
+## 10. 补 `libcorkscrew.so` + 恢复 SIGSEGV 处理是否可行（暂不实施）
+
+结论：**技术上可行一部分，但单独做这两件事不建议**，而且不能解决 Houdini 下的
+符号化问题。
+
+### 10.1 在 APK 的 `lib/` 里放 `libcorkscrew.so`
+
+- 可行点：1.3.3 的 `CGammaDebug` 是 `dlopen("libcorkscrew.so", 0)`（不含路径）。
+  Android 7+ 应用 linker namespace 的搜索路径包含自己的 native lib 目录；把
+  `lib/armeabi-v7a/libcorkscrew.so` 打进 APK（且 `extractNativeLibs` 为 true，
+  安装后位于 `/data/app/.../lib/arm/`）一般能被找到。若设备本身有同名系统库，
+  还需确认 namespace 优先级。
+- 需要匹配 ABI：Gamma 不是用标准 NDK 公共 API，而是旧 AOSP `libcorkscrew` 的
+  `unwind_backtrace` / `get_backtrace_symbols` / `free_backtrace_symbols`。
+  `CGammaDebug::GetStack` 实际只把 `unwind_backtrace` 当作“库是否可用”的非空开关，
+  然后逐字取栈上候选地址，调用 `get_backtrace_symbols(frame, 1, symbol)` 填充
+  12 字节左右的 frame/symbol 结构并过滤；`free_backtrace_symbols(symbol, 1)`
+  释放。因此 shim 必须严格匹配旧结构体布局和符号名，不能只导出空函数。
+- 来源可以是旧 AOSP `system/core/libcorkscrew` 源码重编（API/ABI 老旧，现代 NDK
+  编译可能需要改），或自己写 shim 用 `_Unwind_Backtrace` / `dladdr` /
+  `dl_iterate_phdr` + `/proc/self/maps` 实现同名符号；NDK 没有公开现代
+  `libunwindstack` 接口。无论如何，在 Houdini 下拿到的仍多为 host/翻译层栈，
+  对 guest ARM 栈帮助有限。
+
+### 10.2 让 SIGSEGV 重新进入 Gamma 的 `SigHandler`
+
+需要 patch `CGameAppClient::GetDumpSignal`（`0x387924`）让它不再删除 `11`，或
+给 `SIGSEGV` 安装同样的 handler。风险：
+
+1. `CBaseApp::SigHandler` 在信号上下文里使用 iostream、`operator new[]`、锁、
+   字符串/时间函数和 `get_backtrace_symbols`，**非 async-signal-safe**；若崩溃
+   恰好在 malloc/日志锁中，handler 可能死锁或二次崩溃，表现成卡死而不是退出。
+2. 没有 `SA_ONSTACK`/`sigaltstack`，栈溢出或栈损坏类崩溃 handler 无法运行。
+3. Gamma 的 `sigaction` 会覆盖 bionic/debuggerd 的 SIGSEGV handler；`SigHandler`
+   末尾固定 `raise(9)` (SIGKILL)，于是**不会再生成 tombstone**，只留下可能不完整
+   的日志。
+4. 没解决 `libcorkscrew` 时 backtrace 仍为空；`GetStack` 本身还是“栈扫描 + 单地址
+   符号化”的启发式，不是真 unwind。
+
+### 10.3 如果以后要做，更稳的路线
+
+- 在 `re0hook`（已有 `DT_NEEDED` 注入能力）里自己装 `SIGSEGV`/`SIGBUS`（以及可选
+  其它致命信号）handler：
+  - 先 `sigaction(SIGSEGV, NULL, &old)` 保存 bionic 的 debuggerd handler；
+  - 用 `SA_SIGINFO | SA_ONSTACK | SA_RESETHAND` 和提前 `sigaltstack` 的备用栈；
+  - handler 只用 async-signal-safe 原语（`open/write` 预先格式化缓冲区、原始寄存器
+    值、`si_addr`，避免 malloc/iostream），然后**转发给保存的旧 handler**或恢复
+    default 后 `tgkill` 重新触发，保留系统 tombstone；
+  - 需要符号化时离线用完整 tombstone + maps + `parse_tb.py`，或在可接受风险的
+    前提下再考虑 `libcorkscrew` shim 修复 Gamma 的 `PrintStack`（至少让
+    SIGABRT/SIGILL 日志有栈）。
+- 这不是当前优先级；现有源码/资源分析仍以服务端约束 + re0hook 针对已知崩溃点
+  的守卫为主。

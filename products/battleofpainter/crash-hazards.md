@@ -3,7 +3,7 @@
 > 适用版本：`1.3.3.4.7`（`libShellClient.so`，build-id
 > `4f02bab4278c9b6884d3b43259a6e6f854843caf`）。
 > 异常/信号处理机制本身见
-> [`../../features/native-exception-handling.md`](../../features/native-exception-handling.md)。
+> [`../../features/native-exception-handling-android.md`](../../features/native-exception-handling-android.md)。
 > 相关：[`rhythm-system.md`](rhythm-system.md)（局内冻结/焦点丢失）、
 > Re0 专题 `Re0_dedicated/docs/additional-research/field-line-sync.md`、
 > `field-manor-ownership-review.md`。
